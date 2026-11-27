@@ -1,11 +1,31 @@
 <template>
-    <div ref="root" class="dhx-app-shell"></div>
+    <div class="forum-shell">
+        <header class="forum-shell-header">
+            <a class="forum-brand" href="/">华东师范大学校园论坛</a>
+            <nav class="forum-shell-nav" aria-label="主导航">
+                <a v-for="item in primary" :key="item.id" :href="item.url"
+                    :aria-current="item.id === activeMenu ? 'page' : undefined">{{ item.label }}</a>
+                <button type="button" class="forum-menu-toggle" aria-controls="forum-secondary"
+                    :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">菜单</button>
+                <div id="forum-secondary" class="forum-shell-secondary" :class="{ 'is-open': menuOpen }">
+                    <a v-for="item in secondary" :key="item.id" :href="item.url"
+                        :aria-current="item.id === activeMenu ? 'page' : undefined">{{ item.label }}</a>
+                    <span v-if="user" class="forum-menu-user">{{ user.nickname || user.username }}</span>
+                    <button v-if="user" type="button" @click="submitHiddenForm('/logout', {})">退出</button>
+                </div>
+            </nav>
+        </header>
+        <main class="forum-shell-content" :aria-label="pageTitle">
+            <slot v-if="$slots.default" />
+            <div v-else ref="root" class="forum-widget-root"></div>
+        </main>
+    </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Layout } from 'dhx-suite';
-import { attachToolbar } from '../dhx/cell';
+import { submitHiddenForm } from '../dhx/cell';
 import { apiFetch } from '../dhx/api';
 
 const props = defineProps({
@@ -15,141 +35,59 @@ const props = defineProps({
     isAdmin: { type: Boolean, default: false },
     unreadCount: { type: Number, default: 0 },
 });
-
-const emit = defineEmits(['ready', 'menuClick']);
-
+const emit = defineEmits(['ready']);
 const root = ref(null);
-let layout = null;
-let toolbar = null;
-let pollTimer = null;
+const menuOpen = ref(false);
+const unread = ref(props.unreadCount);
+watch(() => props.unreadCount, (count) => { unread.value = count; });
+let layout;
+let pollTimer;
 
-const menuItems = [
-    { id: 'home', value: '首页', icon: 'dxi dxi-home' },
-    { id: 'forum', value: '论坛', icon: 'dxi dxi-view-grid' },
-    { id: 'notifications', value: '消息中心', icon: 'dxi dxi-bell' },
-    { id: 'profile', value: '用户中心', icon: 'dxi dxi-account' },
+const primary = [
+    { id: 'home', url: '/', label: '首页' },
+    { id: 'forum', url: '/forum', label: '论坛' },
 ];
-
-const routes = {
-    home: '/',
-    forum: '/forum',
-    notifications: '/notifications',
-    profile: '/user/settings',
-    admin: '/admin',
-    login: '/login',
-    register: '/register',
-    logout: '/logout',
-};
+const secondary = computed(() => {
+    if (!props.user) {
+        return [
+            { id: 'login', url: '/login', label: '登录' },
+            { id: 'register', url: '/register', label: '注册' },
+        ];
+    }
+    const items = [
+        { id: 'notifications', url: '/notifications', label: unread.value ? '消息中心（' + unread.value + '）' : '消息中心' },
+        { id: 'profile', url: '/user/settings', label: '用户中心' },
+    ];
+    if (props.isAdmin) {
+        items.push({ id: 'admin', url: '/admin', label: '后台' });
+    }
+    return items;
+});
 
 onMounted(() => {
-    layout = new Layout(root.value, {
-        type: 'line',
-        css: 'dhx_widget--bordered app-shell',
-        rows: [
-            { id: 'toolbar', height: 'content' },
-            { id: 'content', gravity: 1 },
-        ],
-    });
-
-    const toolbarItems = [
-        { id: 'title', type: 'title', value: props.pageTitle },
-        { type: 'separator' },
-        ...menuItems.map((item) => ({
-            id: item.id,
-            type: 'navItem',
-            value: item.value,
-            icon: item.icon,
-            active: item.id === props.activeMenu,
-        })),
-        { type: 'spacer' },
-    ];
-
-    if (props.user) {
-        toolbarItems.push({
-            id: 'user',
-            type: 'text',
-            value: props.user.nickname || props.user.username,
+    if (root.value) {
+        layout = new Layout(root.value, {
+            type: 'line',
+            css: 'dhx_widget--bordered app-shell',
+            rows: [{ id: 'content', gravity: 1 }],
         });
-        if (props.unreadCount > 0) {
-            toolbarItems.push({
-                id: 'unread',
-                type: 'text',
-                value: `未读 ${props.unreadCount}`,
-            });
-        }
-        toolbarItems.push({ id: 'logout', type: 'button', value: '退出' });
-    } else {
-        toolbarItems.push({ id: 'login', type: 'button', value: '登录' });
-        toolbarItems.push({ id: 'register', type: 'button', value: '注册' });
+        emit('ready', layout.getCell('content'));
     }
-
-    if (props.isAdmin) {
-        toolbarItems.push({ id: 'admin', type: 'button', value: '后台' });
-    }
-
-    toolbar = attachToolbar(layout.getCell('toolbar'), {
-        css: 'dhx_widget--bordered app-shell-toolbar',
-        navigationType: 'click',
-        data: toolbarItems,
-    });
-
-    toolbar.events.on('click', (id) => {
-        if (routes[id]) {
-            if (id === 'logout') {
-                submitLogout();
-                return;
-            }
-            window.location.href = routes[id];
-        }
-        emit('menuClick', id);
-    });
-
-    emit('ready', layout.getCell('content'));
 
     if (props.user) {
         pollTimer = setInterval(async () => {
             try {
                 const { count } = await apiFetch('/api/notifications/unread-count');
-                const unreadItem = toolbar.data.getItem('unread');
-                if (count > 0) {
-                    if (unreadItem) {
-                        toolbar.data.update('unread', { value: `未读 ${count}` });
-                    } else {
-                        toolbar.data.add({ id: 'unread', type: 'text', value: `未读 ${count}` }, 2);
-                    }
-                } else if (unreadItem) {
-                    toolbar.data.remove('unread');
-                }
-            } catch (e) {
-                // ignore polling errors
+                unread.value = count;
+            } catch {
+                // Keep the last successful count while offline.
             }
         }, 30000);
     }
 });
 
-function submitLogout() {
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = routes.logout;
-
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
-    if (csrf) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = '_token';
-        input.value = csrf;
-        form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
-}
-
 onBeforeUnmount(() => {
-    if (pollTimer) {
-        clearInterval(pollTimer);
-    }
-    toolbar?.destructor();
+    clearInterval(pollTimer);
     layout?.destructor();
 });
 </script>

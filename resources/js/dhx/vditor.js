@@ -18,6 +18,7 @@ export function mountVditor(container, options = {}) {
                 value: options.value ?? '',
                 cache: { enable: false },
                 upload: options.upload,
+                input: options.input,
                 preview: options.preview ?? {
                     markdown: {
                         toc: true,

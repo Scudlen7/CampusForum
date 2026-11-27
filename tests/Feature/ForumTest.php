@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Post;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,7 +54,7 @@ class ForumTest extends TestCase
         $this->actingAs($user);
 
         $response = $this->postJson('/api/posts', [
-            'category_id' => 3,
+            'category_id' => Category::where('slug', 'tech-discussion')->firstOrFail()->id,
             'title' => '测试帖子 API',
             'content' => '这是 **Markdown** 测试内容',
             'tags' => ['测试'],

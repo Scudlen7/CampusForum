@@ -8,6 +8,7 @@ use App\Models\Post;
 use App\Models\Tag;
 use App\Observers\PostObserver;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PostApiController extends Controller
@@ -16,13 +17,22 @@ class PostApiController extends Controller
     {
         $query = Post::query()
             ->with(['user:id,username,nickname,is_certified', 'category:id,name,slug', 'tags:id,name'])
-            ->visible();
+            ->visible()
+            ->withMax(['comments as last_reply_at' => fn ($comment) => $comment->visibleOnForum()], 'created_at')
+            ->withExists('acceptedAnswer');
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:128'],
             'tag' => ['nullable', 'string', 'max:32'],
             'category' => ['nullable', 'string', 'max:255'],
+            'sort' => ['nullable', 'in:latest,recent'],
+            'solution' => ['nullable', 'in:solved,unsolved'],
         ]);
+
+        if ($request->boolean('bookmarks')) {
+            abort_unless($request->user(), 401);
+            $query->whereIn('posts.id', $request->user()->bookmarks()->select('posts.id')->getQuery());
+        }
 
         if (! empty($filters['category'])) {
             $query->whereHas('category', fn ($category) => $category
@@ -40,6 +50,15 @@ class PostApiController extends Controller
             $query->whereHas('tags', fn ($tags) => $tags->where('name', $tag));
         }
 
+        if (isset($filters['solution'])) {
+            $query->whereHas('category', fn ($category) => $category->where('slug', 'tech-help')->where('is_active', true));
+            if ($filters['solution'] === 'solved') {
+                $query->whereHas('acceptedAnswer');
+            } else {
+                $query->whereDoesntHave('acceptedAnswer');
+            }
+        }
+
         if ($request->filled('user_id')) {
             $query->where('user_id', $request->integer('user_id'));
         }
@@ -50,6 +69,10 @@ class PostApiController extends Controller
 
         if ($request->boolean('hot')) {
             $query->orderByDesc('like_count')->orderByDesc('comment_count');
+        } elseif (($filters['sort'] ?? null) === 'recent') {
+            $query->orderByDesc('last_reply_at')->orderByDesc('created_at');
+        } elseif (($filters['sort'] ?? null) === 'latest') {
+            $query->orderByDesc('created_at');
         } else {
             $query->orderByDesc('is_pinned')->orderByDesc('created_at');
         }
@@ -73,22 +96,38 @@ class PostApiController extends Controller
             'content' => ['required', 'string'],
             'tags' => ['nullable', 'array'],
             'tags.*' => ['string', 'max:32'],
+            'submission_key' => ['sometimes', 'required', 'uuid'],
         ]);
 
         $category = Category::findOrFail($data['category_id']);
 
-        $post = Post::create([
-            'user_id' => $request->user()->id,
-            'category_id' => $category->id,
-            'type' => Post::typeFromCategory($category),
-            'title' => $data['title'],
-            'content' => $data['content'],
-            'status' => Post::STATUS_NORMAL,
-        ]);
+        $user = $request->user();
+        $post = DB::transaction(function () use ($user, $data, $category) {
+            $key = $data['submission_key'] ?? null;
+            if ($key) {
+                $user->newQuery()->lockForUpdate()->findOrFail($user->id);
+                $existing = $user->posts()->withTrashed()->where('submission_key', $key)->first();
+                if ($existing) {
+                    abort_unless(! $existing->trashed() && $existing->isVisible(), 409, '此前发布的帖子已不可访问');
 
-        $this->syncTags($post, $data['tags'] ?? []);
+                    return $existing;
+                }
+            }
 
-        return response()->json(['data' => $this->transform($post->load('user', 'category', 'tags'))], 201);
+            $post = $user->posts()->create([
+                'category_id' => $category->id,
+                'type' => Post::typeFromCategory($category),
+                'title' => $data['title'],
+                'content' => $data['content'],
+                'status' => Post::STATUS_NORMAL,
+                'submission_key' => $key,
+            ]);
+            $this->syncTags($post, $data['tags'] ?? []);
+
+            return $post;
+        });
+
+        return response()->json(['data' => $this->transform($post->load('user', 'category', 'tags'))], $post->wasRecentlyCreated ? 201 : 200);
     }
 
     public function update(Request $request, Post $post)
@@ -123,6 +162,48 @@ class PostApiController extends Controller
         }
 
         return response()->json(['data' => $this->transform($post->fresh()->load('user', 'category', 'tags'))]);
+    }
+
+    public function answer(Request $request, Post $post)
+    {
+        $data = $request->validate([
+            'comment_id' => ['present', 'nullable', 'integer', 'min:1'],
+            'expected_comment_id' => ['present', 'nullable', 'integer', 'min:1'],
+        ]);
+        $selected = isset($data['comment_id']) ? (int) $data['comment_id'] : null;
+        $expected = isset($data['expected_comment_id']) ? (int) $data['expected_comment_id'] : null;
+
+        DB::transaction(function () use ($request, $post, $selected, $expected) {
+            $post = Post::lockForUpdate()->findOrFail($post->id);
+            abort_unless($post->isVisible() && $post->category?->slug === 'tech-help', 404);
+            abort_unless($post->user_id === $request->user()->id, 403);
+            $current = $post->acceptedAnswer()->value('comments.id');
+            abort_unless($current === $expected || $current === $selected, 409, '采纳状态已变化，请刷新后重试');
+
+            if ($selected !== null) {
+                abort_unless($post->comments()->visibleOnForum()->lockForUpdate()->find($selected), 422, '只能采纳本帖可见的回复');
+            }
+
+            $post->accepted_comment_id = $selected;
+            $post->save();
+        }, 3);
+
+        return response()->json(['accepted_comment_id' => $selected]);
+    }
+
+    public function subscribe(Request $request, Post $post, string $kind)
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+        abort_unless($post->isVisible(), 404);
+
+        $key = ['post_id' => $post->id, 'user_id' => $request->user()->id, 'kind' => $kind];
+        if ($data['enabled']) {
+            DB::table('post_subscriptions')->insertOrIgnore($key);
+        } else {
+            DB::table('post_subscriptions')->where($key)->delete();
+        }
+
+        return response()->json(['enabled' => (bool) $data['enabled']]);
     }
 
     private function syncTags(Post $post, array $tagNames): void
@@ -164,6 +245,8 @@ class PostApiController extends Controller
             'comment_count' => $post->comment_count,
             'is_pinned' => $post->is_pinned,
             'created_at' => $post->created_at?->toDateTimeString(),
+            'last_reply_at' => $post->last_reply_at,
+            'is_solved' => $post->category?->slug === 'tech-help' && $post->accepted_answer_exists,
             'tags' => $post->tags?->pluck('name')->all() ?? [],
         ];
     }

@@ -1,215 +1,181 @@
 <template>
-    <AppShell
-        :page-title="pageTitle"
-        active-menu="forum"
-        :user="user"
-        :is-admin="isAdmin"
-        :unread-count="unreadCount"
-        @ready="initContent"
-    />
+    <AppShell :page-title="pageTitle" active-menu="forum" :user="user" :is-admin="isAdmin" :unread-count="unreadCount">
+        <section class="forum-ui editor-panel">
+            <h1>{{ mode === 'edit' ? '编辑帖子' : '发帖' }}</h1>
+            <div v-if="draft" class="editor-draft" role="status">
+                找到此账号的本地草稿。
+                <button type="button" :disabled="!ready" @click="restoreDraft">恢复草稿</button>
+                <button type="button" @click="discardDraft">丢弃草稿</button>
+            </div>
+            <p v-if="storageError" role="status">浏览器无法保存草稿，刷新前请保留正文。</p>
+            <form @submit.prevent="submit">
+                <label>标题 <input v-model="title" maxlength="128" required @input="remember"></label>
+                <label>帖子分类
+                    <select v-model="category" required @change="remember">
+                        <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.icon }} {{ item.name }}</option>
+                    </select>
+                </label>
+                <label>话题标签（逗号分隔） <input v-model="tags" placeholder="例如 Laravel, Vue" @input="remember"></label>
+                <h2>正文（Markdown）</h2>
+                <div ref="container" class="post-vditor-root"></div>
+                <p v-if="error" class="editor-error" role="alert">{{ error }}</p>
+                <button type="submit" class="forum-primary" :disabled="!ready || saving || !!draft">
+                    {{ saving ? '正在保存…' : mode === 'edit' ? '保存修改' : '发布帖子' }}
+                </button>
+            </form>
+        </section>
+    </AppShell>
 </template>
 
 <script setup>
-import { onBeforeUnmount } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import AppShell from './AppShell.vue';
-import {
-    attachForm,
-    attachHtml,
-    attachLayout,
-    getLayoutCellElement,
-} from '../dhx/cell';
 import { apiFetch, csrfToken } from '../dhx/api';
-import { showError, showSuccess } from '../dhx/message';
 import { destroyVditor, mountVditor } from '../dhx/vditor';
 
 const props = defineProps({
     pageTitle: { type: String, default: '发帖' },
-    user: { type: Object, default: null },
+    user: { type: Object, required: true },
     isAdmin: { type: Boolean, default: false },
     unreadCount: { type: Number, default: 0 },
     mode: { type: String, default: 'create' },
     post: { type: Object, default: null },
+    submissionKey: { type: String, default: null },
 });
+const title = ref(props.post?.title || '');
+const category = ref(props.post?.category_id || '');
+const tags = ref(props.post?.tags || '');
+const categories = ref([]);
+const container = ref(null);
+const draft = ref(null);
+const ready = ref(false);
+const saving = ref(false);
+const storageError = ref(false);
+const error = ref('');
+const key = 'campusforum:post:' + props.user.id + ':' + (props.post?.id ?? 'new');
+let vditor;
+let submission = props.submissionKey;
 
-const VDITOR_ROOT_CLASS = 'post-vditor-root';
-
-let layout = null;
-let metaForm = null;
-let actionForm = null;
-let vditor = null;
-
-function initContent(contentCell) {
-    layout = attachLayout(contentCell, {
-        type: 'line',
-        css: 'dhx_widget--bordered post-editor-page',
-        rows: [
-            { id: 'meta', height: 220, header: '帖子信息' },
-            { id: 'editor', gravity: 1, header: '正文（Markdown）' },
-            { id: 'actions', height: 'content' },
-        ],
-    });
-
-    apiFetch('/api/meta/categories')
-        .then(({ data }) => {
-            const categories = data || [];
-
-            metaForm = attachForm(layout.getCell('meta'), {
-                css: 'dhx_widget--bordered',
-                padding: 16,
-                rows: [
-                    {
-                        type: 'input',
-                        name: 'title',
-                        label: '标题',
-                        labelPosition: 'top',
-                        placeholder: '请输入帖子标题',
-                        value: props.post?.title || '',
-                        required: true,
-                    },
-                    {
-                        type: 'select',
-                        name: 'category_id',
-                        label: '帖子分类',
-                        labelPosition: 'top',
-                        helpMessage: '分类即帖子类型，可在论坛左侧按分类筛选',
-                        options: categories.map((category) => ({
-                            value: category.id,
-                            content: `${category.icon || ''} ${category.name}`.trim(),
-                        })),
-                        value: props.post?.category_id || categories[0]?.id,
-                        required: true,
-                    },
-                    {
-                        type: 'input',
-                        name: 'tags',
-                        label: '话题标签（逗号分隔）',
-                        labelPosition: 'top',
-                        placeholder: '例如 Laravel, Vue',
-                        value: props.post?.tags || '',
-                    },
-                ],
-            });
-
-            setupEditor();
-
-            actionForm = attachForm(layout.getCell('actions'), {
-                css: 'dhx_widget--bordered',
-                padding: 12,
-                rows: [
-                    {
-                        type: 'button',
-                        name: 'submit',
-                        text: props.mode === 'edit' ? '保存修改' : '发布帖子',
-                        submit: true,
-                        size: 'medium',
-                        view: 'flat',
-                        color: 'primary',
-                    },
-                ],
-            });
-
-            actionForm.events.on('click', (name) => {
-                if (name === 'submit') {
-                    submitPost();
-                }
-            });
-        })
-        .catch((error) => {
-            showError(error.message || '分类加载失败');
-        });
-}
-
-function setupEditor() {
-    const editorCell = layout.getCell('editor');
-    attachHtml(editorCell, `<div class="${VDITOR_ROOT_CLASS}"></div>`);
-
-    requestAnimationFrame(() => {
-        requestAnimationFrame(async () => {
-            const cellElement = getLayoutCellElement(editorCell);
-            const container = cellElement?.querySelector(`.${VDITOR_ROOT_CLASS}`) || document.querySelector(`.post-editor-page .${VDITOR_ROOT_CLASS}`);
-
-            if (!container) {
-                showError('编辑器容器加载失败，请刷新页面重试');
-                return;
-            }
-
-            try {
-                destroyVditor(vditor);
-                vditor = await mountVditor(container, {
-                    value: props.post?.content || '',
-                    upload: {
-                        url: '/api/upload/image',
-                        fieldName: 'file',
-                        headers: {
-                            'X-CSRF-TOKEN': csrfToken(),
-                        },
-                    },
-                });
-            } catch (error) {
-                showError(error.message || '编辑器初始化失败');
-            }
-        });
-    });
-}
-
-async function submitPost() {
-    if (!metaForm?.validate()) {
-        showError('请填写完整的帖子信息');
-        return;
+onMounted(async () => {
+    try {
+        const record = JSON.parse(localStorage.getItem(key) || 'null');
+        if (record && typeof record.content === 'string') {
+            draft.value = record;
+        }
+    } catch {
+        storageError.value = true;
     }
-
-    if (!vditor) {
-        showError('编辑器尚未就绪，请稍后再试');
-        return;
-    }
-
-    const values = metaForm.getValue();
-    const content = vditor.getValue()?.trim();
-
-    if (!content) {
-        showError('请输入帖子正文');
-        return;
-    }
-
-    const tags = (values.tags || '')
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-
-    const payload = {
-        title: values.title,
-        category_id: Number(values.category_id),
-        content,
-        tags,
-    };
 
     try {
-        if (props.mode === 'edit' && props.post?.id) {
-            await apiFetch(`/api/posts/${props.post.id}`, {
-                method: 'PUT',
-                body: JSON.stringify(payload),
-            });
-            showSuccess('帖子已更新');
-            window.location.href = `/posts/${props.post.id}`;
-            return;
+        categories.value = (await apiFetch('/api/meta/categories')).data;
+        if (!category.value) {
+            category.value = categories.value[0]?.id || '';
         }
-
-        const result = await apiFetch('/api/posts', {
-            method: 'POST',
-            body: JSON.stringify(payload),
+        vditor = await mountVditor(container.value, {
+            value: props.post?.content || '',
+            input: (content) => rememberDraft(content),
+            upload: {
+                url: '/api/upload/image',
+                accept: 'image/jpeg,image/png,image/gif,image/bmp,image/webp',
+                fieldName: 'file',
+                multiple: false,
+                max: 5 * 1024 * 1024,
+                headers: { 'X-CSRF-TOKEN': csrfToken(), Accept: 'application/json' },
+                error: (response) => {
+                    let message;
+                    try { message = JSON.parse(response).message; } catch { /* Vditor may provide plain text. */ }
+                    error.value = message || '图片上传失败，请检查图片后重试。';
+                },
+            },
         });
-        showSuccess('帖子发布成功');
-        window.location.href = `/posts/${result.data.id}`;
-    } catch (error) {
-        showError(error.message || '发布失败，请稍后重试');
+        ready.value = true;
+    } catch (failure) {
+        error.value = failure.message || '编辑器加载失败，请刷新重试。';
+    }
+});
+
+function remember() {
+    // v-model and the native input event can run in either order.
+    queueMicrotask(() => rememberDraft());
+}
+
+function rememberDraft(content = vditor?.getValue() || '') {
+    if (!ready.value || draft.value || saving.value) return;
+    try {
+        localStorage.setItem(key, JSON.stringify({ title: title.value, category: category.value, tags: tags.value, content, submission }));
+    } catch {
+        storageError.value = true;
     }
 }
 
-onBeforeUnmount(() => {
-    destroyVditor(vditor);
-    vditor = null;
-    actionForm?.destructor();
-    metaForm?.destructor();
-    layout?.destructor();
-});
+function removeDraft() {
+    try {
+        localStorage.removeItem(key);
+    } catch {
+        storageError.value = true;
+    }
+}
+
+function restoreDraft() {
+    const saved = draft.value;
+    title.value = saved.title;
+    category.value = categories.value.some((item) => item.id === saved.category) ? saved.category : category.value;
+    tags.value = saved.tags;
+    submission = saved.submission || submission;
+    vditor.setValue(saved.content);
+    draft.value = null;
+    rememberDraft();
+}
+
+function discardDraft() {
+    removeDraft();
+    draft.value = null;
+}
+
+async function submit() {
+    if (!ready.value || saving.value || draft.value) return;
+    const content = vditor.getValue().trim();
+    if (!content) {
+        error.value = '请输入帖子正文';
+        return;
+    }
+    rememberDraft(content);
+    saving.value = true;
+    error.value = '';
+    const payload = {
+        title: title.value,
+        category_id: category.value,
+        tags: tags.value.split(',').map((tag) => tag.trim()).filter(Boolean),
+        content,
+    };
+    if (props.mode === 'create') payload.submission_key = submission;
+
+    try {
+        const endpoint = props.mode === 'edit' ? '/api/posts/' + props.post.id : '/api/posts';
+        const result = await apiFetch(endpoint, {
+            method: props.mode === 'edit' ? 'PUT' : 'POST',
+            body: JSON.stringify(payload),
+        });
+        removeDraft();
+        window.location.assign('/posts/' + result.data.id);
+    } catch (failure) {
+        error.value = failure.message + '。内容已保留，可以重试。';
+        saving.value = false;
+        rememberDraft();
+    }
+}
+
+onBeforeUnmount(() => destroyVditor(vditor));
 </script>
+
+<style scoped>
+.editor-panel { max-width: 68rem; margin: 0 auto; padding: 1rem; }
+.editor-panel form { display: grid; gap: 0.85rem; }
+.editor-panel label { display: grid; gap: 0.35rem; max-width: 36rem; }
+.editor-panel h2 { font-size: 1.15rem; margin: 0; }
+.editor-panel form > button { justify-self: start; }
+.editor-draft { padding: 0.6rem; border: 1px solid #c5d6df; margin-bottom: 1rem; }
+.editor-draft button { margin-left: 0.4rem; }
+.editor-error { color: #a32121; }
+.post-vditor-root { min-width: 0; }
+</style>

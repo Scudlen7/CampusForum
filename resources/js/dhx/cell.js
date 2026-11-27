@@ -117,15 +117,6 @@ export const postGridColumns = [
     { id: 'created_at', header: [{ text: '时间' }], width: 160 },
 ];
 
-export const forumGridColumns = [
-    { id: 'title', header: [{ text: '标题' }], minWidth: 220, gravity: 2 },
-    { id: 'category', header: [{ text: '分类' }], width: 120 },
-    { id: 'author', header: [{ text: '作者' }], width: 120 },
-    { id: 'comment_count', header: [{ text: '评论' }], width: 70 },
-    { id: 'view_count', header: [{ text: '浏览' }], width: 70 },
-    { id: 'created_at', header: [{ text: '时间' }], width: 160 },
-];
-
 export function bindGridOpenPost(grid) {
     grid.events.on('cellClick', (row) => {
         if (row?.id) {
@@ -139,6 +130,7 @@ export function mountUserCenterNav(cell, activeId, profileUsername) {
         profile: profileUsername ? `/user/${profileUsername}` : '/user/settings',
         settings: '/user/settings',
         certification: '/user/certification',
+        bookmarks: '/user/bookmarks',
     };
 
     const nav = attachToolbar(cell, {
@@ -147,6 +139,7 @@ export function mountUserCenterNav(cell, activeId, profileUsername) {
             { id: 'profile', type: 'button', value: '个人主页', disabled: activeId === 'profile' },
             { id: 'settings', type: 'button', value: '个人设置', disabled: activeId === 'settings' },
             { id: 'certification', type: 'button', value: '学号认证', disabled: activeId === 'certification' },
+            { id: 'bookmarks', type: 'button', value: '我的收藏', disabled: activeId === 'bookmarks' },
         ],
     });
 

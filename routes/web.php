@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\PostApiController;
 use App\Http\Controllers\Api\ReportApiController;
 use App\Http\Controllers\Api\UploadApiController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Forum\PostController;
 use App\Http\Controllers\HomeController;
@@ -27,9 +28,13 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('/login', [LoginController::class, 'login']);
+    Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
     Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-    Route::post('/register', [RegisterController::class, 'register']);
+    Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register');
+    Route::get('/forgot-password', [PasswordController::class, 'requestForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordController::class, 'sendLink'])->middleware('throttle:password')->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordController::class, 'resetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordController::class, 'reset'])->middleware('throttle:password')->name('password.update');
 });
 
 Route::post('/logout', [LoginController::class, 'logout'])
@@ -48,7 +53,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/user/settings', [ProfileController::class, 'settings'])->name('user.settings');
     Route::post('/user/settings', [ProfileController::class, 'updateSettings']);
     Route::get('/user/certification', [ProfileController::class, 'certification'])->name('user.certification');
-    Route::post('/user/certification', [ProfileController::class, 'submitCertification']);
+    Route::get('/user/bookmarks', [PostController::class, 'bookmarks'])->name('user.bookmarks');
+    Route::post('/user/certification', [ProfileController::class, 'submitCertification'])->middleware('throttle:certification');
 });
 
 Route::get('/posts/{post}', [PostController::class, 'show'])->name('posts.show');
@@ -63,15 +69,19 @@ Route::prefix('api')->group(function () {
     Route::get('/posts/{post}/comments', [CommentApiController::class, 'index']);
 
     Route::middleware('auth')->group(function () {
-        Route::post('/posts', [PostApiController::class, 'store']);
-        Route::put('/posts/{post}', [PostApiController::class, 'update']);
-        Route::post('/posts/{post}/comments', [CommentApiController::class, 'store']);
+        Route::post('/posts', [PostApiController::class, 'store'])->middleware('throttle:post');
+        Route::put('/posts/{post}', [PostApiController::class, 'update'])->middleware('throttle:post');
+        Route::put('/posts/{post}/answer', [PostApiController::class, 'answer']);
+        Route::put('/posts/{post}/{kind}', [PostApiController::class, 'subscribe'])->whereIn('kind', ['bookmark', 'follow']);
+        Route::post('/posts/{post}/comments', [CommentApiController::class, 'store'])->middleware('throttle:comment');
         Route::post('/likes/toggle', [LikeApiController::class, 'toggle']);
-        Route::post('/reports', [ReportApiController::class, 'store']);
+        Route::post('/reports', [ReportApiController::class, 'store'])->middleware('throttle:report');
         Route::get('/notifications', [NotificationApiController::class, 'index']);
         Route::get('/notifications/unread-count', [NotificationApiController::class, 'unreadCount']);
         Route::post('/notifications/mark-read', [NotificationApiController::class, 'markRead']);
-        Route::post('/upload/image', [UploadApiController::class, 'image']);
+        Route::post('/notifications/{id}/mark-read', [NotificationApiController::class, 'markOneRead'])->whereNumber('id');
+        Route::post('/notifications/{id}/open', [NotificationApiController::class, 'open'])->whereNumber('id');
+        Route::post('/upload/image', [UploadApiController::class, 'image'])->middleware('throttle:upload');
     });
 });
 

@@ -74,7 +74,7 @@ function initContent(contentCell) {
     apiFetch('/api/meta/tags?hot=1')
         .then(({ data }) => {
             const tags = (data || [])
-                .map((tag) => `#${tag.name} (${tag.post_count})`)
+                .map((tag) => `<a href="/forum?tag=${encodeURIComponent(tag.name)}">#${escapeHtml(tag.name)} (${Number(tag.post_count)})</a>`)
                 .join(' · ');
 
             attachHtml(

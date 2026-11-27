@@ -1,28 +1,88 @@
 <template>
-    <AppShell
-        :page-title="pageTitle"
-        active-menu="forum"
-        :user="user"
-        :is-admin="isAdmin"
-        :unread-count="unreadCount"
-        @ready="initContent"
-    />
+    <AppShell :page-title="pageTitle" :active-menu="personalBookmarks ? 'profile' : 'forum'" :user="user" :is-admin="isAdmin" :unread-count="unreadCount">
+        <div class="forum-ui topic-layout">
+            <nav class="topic-categories" :aria-label="personalBookmarks ? '用户中心' : '论坛分类'">
+                <template v-if="personalBookmarks">
+                    <a href="/user/settings">个人设置</a>
+                    <a href="/user/certification">学号认证</a>
+                    <a href="/user/bookmarks" aria-current="page">我的收藏</a>
+                </template>
+                <template v-else>
+                <a v-for="item in categories" :key="item.slug" :href="categoryUrl(item.slug)"
+                    :aria-current="item.slug === (categorySlug || '') ? 'page' : undefined">
+                    {{ item.icon }} {{ item.name }}
+                </a>
+                </template>
+            </nav>
+            <section class="topic-main">
+                <div class="topic-heading">
+                    <h1>{{ categoryName || '全部帖子' }}</h1>
+                    <a v-if="user && !personalBookmarks" class="forum-primary" href="/posts/create">发帖</a>
+                </div>
+                <label v-if="!personalBookmarks" class="topic-category-select">论坛分类
+                    <select :value="categorySlug || ''" @change="location.href = categoryUrl($event.target.value)">
+                        <option v-for="item in categories" :key="item.slug" :value="item.slug">{{ item.name }}</option>
+                    </select>
+                </label>
+                <p v-if="categoryError" role="alert">论坛分类加载失败，请刷新重试。</p>
+                <form class="topic-filters" method="get" :action="categoryPath(categorySlug)">
+                    <label>标题 <input name="q" maxlength="128" type="search" :value="filters.get('q') || ''"></label>
+                    <label>标签
+                        <input name="tag" maxlength="32" type="search" list="topic-tag-options"
+                            :value="filters.get('tag') || ''" @input="suggestTags($event.target.value)">
+                    </label>
+                    <datalist id="topic-tag-options">
+                        <option v-for="tag in suggestions" :key="tag" :value="tag" />
+                    </datalist>
+                    <label>排序
+                        <select name="sort" :value="filters.get('sort') || 'latest'">
+                            <option value="latest">最新发布</option>
+                            <option value="recent">最近回复</option>
+                        </select>
+                    </label>
+                    <label v-if="categorySlug === 'tech-help'">解决状态
+                        <select name="solution" :value="filters.get('solution') || ''">
+                            <option value="">全部</option>
+                            <option value="unsolved">待解决</option>
+                            <option value="solved">已解决</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="forum-primary">搜索</button>
+                    <a :href="categoryPath(categorySlug)">清空筛选</a>
+                </form>
+                <table v-if="result?.data.length" class="topic-table">
+                    <thead>
+                        <tr><th scope="col">标题</th><th scope="col">板块</th><th scope="col">作者</th><th scope="col">互动</th><th scope="col">最近回复</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="post in result.data" :key="post.id">
+                            <td>
+                                <a :href="'/posts/' + post.id">{{ post.title }}</a>
+                                <span v-if="post.category_slug === 'tech-help'" class="topic-state">
+                                    {{ post.is_solved ? '已解决' : '待解决' }}
+                                </span>
+                            </td>
+                            <td>{{ post.category }}</td>
+                            <td>{{ post.author }}</td>
+                            <td>{{ post.comment_count }} 回复 · {{ post.view_count }} 浏览</td>
+                            <td><span class="mobile-time">最近回复：</span>{{ post.last_reply_at || '暂无回复' }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <nav class="topic-pagination" aria-label="帖子分页">
+                    <a v-if="result?.current_page > 1" :href="pageUrl(result.current_page - 1)">上一页</a>
+                    <span role="status">{{ status }}</span>
+                    <a v-if="result?.current_page < result?.last_page" :href="pageUrl(result.current_page + 1)">下一页</a>
+                </nav>
+            </section>
+        </div>
+    </AppShell>
 </template>
 
 <script setup>
-import { onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppShell from './AppShell.vue';
-import {
-    attachGrid,
-    attachHtml,
-    attachLayout,
-    attachList,
-    attachToolbar,
-    bindGridOpenPost,
-    forumGridColumns,
-} from '../dhx/cell';
 import { apiFetch } from '../dhx/api';
-import { showError } from '../dhx/message';
 
 const props = defineProps({
     pageTitle: { type: String, default: '论坛' },
@@ -31,214 +91,128 @@ const props = defineProps({
     unreadCount: { type: Number, default: 0 },
     categorySlug: { type: String, default: null },
     categoryName: { type: String, default: null },
+    personalBookmarks: { type: Boolean, default: false },
 });
 
-let layout = null;
-let grid = null;
-let toolbar = null;
-let categoryList = null;
+const location = window.location;
+const current = new URLSearchParams(location.search);
+const filters = new URLSearchParams();
+for (const key of ['q', 'tag', 'sort', 'solution', 'page']) {
+    if (current.get(key)) {
+        filters.set(key, current.get(key));
+    }
+}
+const categories = ref([{ slug: '', name: '全部帖子', icon: '📋' }]);
+if (props.categorySlug) {
+    categories.value.push({ slug: props.categorySlug, name: props.categoryName });
+}
+const categoryError = ref(false);
+const result = ref(null);
+const suggestions = ref([]);
+const failed = ref(false);
+let suggestionTimer;
+let suggestionRequest = 0;
 
-function initContent(contentCell) {
-    layout = attachLayout(contentCell, {
-        type: 'line',
-        css: 'dhx_widget--bordered forum-page',
-        cols: [
-            { id: 'categories', width: 220, header: '论坛分类', resizable: true },
-            {
-                id: 'main',
-                gravity: 1,
-                rows: [
-                    { id: 'toolbar', height: 'content' },
-                    { id: 'filters', height: 'content' },
-                    { id: 'grid', gravity: 1, header: props.categoryName || '帖子列表' },
-                    { id: 'pagination', height: 'content' },
-                ],
-            },
-        ],
-    });
+const status = computed(() => {
+    if (failed.value) return '帖子列表加载失败，请刷新重试。';
+    if (!result.value) return '正在加载帖子…';
+    if (!result.value.total) return '没有符合条件的帖子';
+    return '第 ' + result.value.current_page + ' / ' + result.value.last_page + ' 页，共 ' + result.value.total + ' 条';
+});
 
-    categoryList = attachList(layout.getCell('categories'), {
-        css: 'dhx_widget--bordered forum-category-list',
-        selection: true,
-        template: (item) => `${item.icon || ''} ${item.name}`,
-        data: [],
-    });
+function categoryPath(slug) {
+    if (props.personalBookmarks) return '/user/bookmarks';
+    return slug ? '/forum/' + encodeURIComponent(slug) : '/forum';
+}
 
-    categoryList.events.on('click', (id) => {
-        navigateCategory(String(id));
-    });
+function categoryUrl(slug) {
+    const next = new URLSearchParams(filters);
+    next.delete('page');
+    if (slug !== 'tech-help') next.delete('solution');
+    return categoryPath(slug) + (next.size ? '?' + next : '');
+}
 
-    apiFetch('/api/meta/categories')
-        .then(({ data }) => {
-            const items = [{ id: 'all', name: '全部帖子', icon: '📋' }];
+function pageUrl(page) {
+    const next = new URLSearchParams(filters);
+    next.set('page', page);
+    return '?' + next;
+}
 
-            (data || []).forEach((category) => {
-                items.push({
-                    id: category.slug,
-                    name: category.name,
-                    icon: category.icon || '📁',
-                });
-            });
-
-            categoryList.data.parse(items);
-
-            if (props.categorySlug) {
-                categoryList.selection.add(props.categorySlug);
-            } else {
-                categoryList.selection.add('all');
+function suggestTags(value) {
+    clearTimeout(suggestionTimer);
+    const request = ++suggestionRequest;
+    suggestionTimer = setTimeout(async () => {
+        try {
+            const query = value.trim() ? new URLSearchParams({ q: value.trim() }) : 'hot=1';
+            const { data } = await apiFetch('/api/meta/tags?' + query);
+            if (suggestionRequest === request) {
+                suggestions.value = data.map((tag) => tag.name);
             }
-        })
-        .catch(() => {
-            categoryList.data.parse([{ id: 'all', name: '全部帖子', icon: '📋' }]);
-            categoryList.selection.add('all');
-        });
-
-    const toolbarItems = [
-        { id: 'title', type: 'title', value: props.categoryName || '全部帖子' },
-        { type: 'spacer' },
-    ];
-
-    if (props.user) {
-        toolbarItems.push({ id: 'create', type: 'button', value: '发帖' });
-    }
-
-    toolbar = attachToolbar(layout.getCell('toolbar'), {
-        css: 'dhx_widget--bordered',
-        data: toolbarItems,
-    });
-
-    toolbar.events.on('click', (id) => {
-        if (id === 'create') {
-            window.location.href = '/posts/create';
+        } catch {
+            if (suggestionRequest === request) suggestions.value = [];
         }
-    });
-
-    grid = attachGrid(layout.getCell('grid'), {
-        css: 'dhx_widget--bordered',
-        headerRowHeight: 40,
-        rowHeight: 42,
-        autoWidth: true,
-        columns: forumGridColumns,
-    });
-
-    attachHtml(layout.getCell('filters'), `
-        <form id="forum-search" class="forum-list-controls" method="get">
-            <label>标题 <input name="q" maxlength="128" type="search" placeholder="搜索帖子标题"></label>
-            <label>标签 <input name="tag" maxlength="32" type="search" placeholder="输入完整标签"></label>
-            <button type="submit">搜索</button>
-        </form>
-    `);
-    attachHtml(layout.getCell('pagination'), `
-        <nav class="forum-list-controls" aria-label="帖子分页">
-            <a id="forum-prev" hidden>上一页</a>
-            <span id="forum-page-status" role="status">正在加载帖子…</span>
-            <a id="forum-next" hidden>下一页</a>
-        </nav>
-    `);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        const form = document.getElementById('forum-search');
-        if (!form) {
-            return;
-        }
-        const params = new URLSearchParams(window.location.search);
-        form.elements.q.value = params.get('q') ?? '';
-        form.elements.tag.value = params.get('tag') ?? '';
-        reloadPosts(params);
-    }));
-    bindGridOpenPost(grid);
+    }, 180);
 }
 
-function navigateCategory(id) {
-    if (id === 'all') {
-        if (!props.categorySlug) {
-            reloadPosts();
-            return;
-        }
-        window.location.href = '/forum';
-        return;
+onMounted(async () => {
+    if (!props.personalBookmarks) {
+        apiFetch('/api/meta/categories')
+            .then(({ data }) => { categories.value.splice(1, categories.value.length - 1, ...data); })
+            .catch(() => { categoryError.value = true; });
     }
-
-    if (props.categorySlug === id) {
-        reloadPosts();
-        return;
-    }
-
-    window.location.href = `/forum/${id}`;
-}
-
-async function reloadPosts(params = new URLSearchParams(window.location.search)) {
-    const filters = new URLSearchParams();
-    for (const key of ['q', 'tag', 'page']) {
-        if (params.get(key)) {
-            filters.set(key, params.get(key));
-        }
-    }
+    suggestTags(filters.get('tag') || '');
     const query = new URLSearchParams(filters);
-    if (props.categorySlug) {
-        query.set('category', props.categorySlug);
-    }
-
-    const status = document.getElementById('forum-page-status');
-    if (!status) {
-        return;
-    }
+    if (props.personalBookmarks) query.set('bookmarks', '1');
+    if (props.categorySlug) query.set('category', props.categorySlug);
+    if (!query.has('sort')) query.set('sort', 'latest');
     try {
-        const result = await apiFetch('/api/posts?' + query);
-        if (!grid) {
+        const posts = await apiFetch('/api/posts?' + query);
+        if (posts.current_page > posts.last_page) {
+            location.replace(pageUrl(posts.last_page));
             return;
         }
-        if (result.current_page > result.last_page) {
-            filters.set('page', result.last_page);
-            window.location.replace('?' + filters);
-            return;
-        }
-        grid.data.parse(result.data);
-        status.textContent = result.total
-            ? '第 ' + result.current_page + ' / ' + result.last_page + ' 页，共 ' + result.total + ' 条'
-            : '没有符合条件的帖子';
-
-        for (const [id, target, available] of [
-            ['forum-prev', result.current_page - 1, result.current_page > 1],
-            ['forum-next', result.current_page + 1, result.current_page < result.last_page],
-        ]) {
-            const link = document.getElementById(id);
-            filters.set('page', target);
-            link.href = '?' + filters;
-            link.hidden = !available;
-        }
-    } catch (error) {
-        grid?.data.parse([]);
-        status.textContent = '帖子列表加载失败';
-        showError(error.message);
+        result.value = posts;
+    } catch {
+        failed.value = true;
     }
-}
-
-onBeforeUnmount(() => {
-    categoryList?.destructor();
-    grid?.destructor();
-    grid = null;
-    toolbar?.destructor();
-    layout?.destructor();
 });
+
+onBeforeUnmount(() => clearTimeout(suggestionTimer));
 </script>
 
-<style>
-.forum-list-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-}
+<style scoped>
+.topic-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100%; }
+.topic-categories { padding: 0.75rem; border-right: 1px solid #e0e0e0; }
+.topic-categories a { display: block; padding: 0.7rem; overflow-wrap: anywhere; }
+.topic-main { padding: 1rem; }
+.topic-heading, .topic-filters, .topic-pagination { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.topic-heading { justify-content: space-between; }
+.topic-heading h1 { margin: 0; }
+.topic-filters, .topic-pagination { padding: 0.75rem 0; }
+.topic-filters label, .topic-category-select { display: grid; gap: 0.25rem; }
+.topic-filters input { width: 10rem; }
+.topic-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.topic-table th, .topic-table td { border-bottom: 1px solid #e0e0e0; padding: 0.65rem; text-align: left; overflow-wrap: anywhere; }
+.topic-table th { background: #f5f7fa; }
+.topic-table th:first-child { width: 37%; }
+.topic-table th:last-child { width: 22%; }
+.topic-state { display: inline-block; margin-left: 0.5rem; color: #2e633a; font-size: 0.85rem; }
+.topic-category-select, .mobile-time { display: none; }
 
-.forum-list-controls input,
-.forum-list-controls button {
-    padding: 0.25rem 0.5rem;
-    border: 1px solid currentColor;
-    border-radius: 0.25rem;
+@media (max-width: 900px) {
+    .topic-layout { display: block; }
+    .topic-categories { display: none; }
+    .topic-category-select { display: grid; margin-top: 0.75rem; }
+    .topic-table, .topic-table tbody, .topic-table tr, .topic-table td { display: block; }
+    .topic-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+    .topic-table tr { border-top: 1px solid #e0e0e0; padding: 0.6rem 0; }
+    .topic-table td { border: 0; padding: 0.25rem 0; }
+    .topic-table td:first-child { font-weight: 700; }
+    .topic-table td:not(:first-child) { font-size: 0.9rem; color: #494949; }
+    .mobile-time { display: inline; }
 }
-
-.forum-list-controls a {
-    text-decoration: underline;
+@media (max-width: 450px) {
+    .topic-filters label { flex-basis: calc(50% - 0.375rem); min-width: 0; }
+    .topic-filters input, .topic-filters select { width: 100%; }
 }
 </style>

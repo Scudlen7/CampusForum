@@ -113,6 +113,7 @@ export function promptInput({ title = '请输入', label = '内容', required = 
                 finish(form.getValue().value?.trim() || null);
             }
         });
+        win.events.on('afterhide', () => finish(null));
 
         win.show();
     });

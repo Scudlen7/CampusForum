@@ -68,7 +68,7 @@ class ForumUpgradeTest extends TestCase
         $url = "/admin/api/certifications/{$application->id}";
 
         $this->actingAs($student)->getJson($url.'/image')->assertForbidden();
-        $preview = $this->actingAs($admin)->get($url.'/image')->assertOk();
+        $preview = $this->flushSession()->actingAs($admin)->get($url.'/image')->assertOk();
         $this->assertStringContainsString('no-store', $preview->headers->get('Cache-Control'));
         $preview->assertStreamedContent('test image');
         $this->postJson($url.'/approve')->assertOk();
@@ -98,12 +98,15 @@ class ForumUpgradeTest extends TestCase
         $url = "/admin/api/reports/{$report->id}";
 
         $this->getJson($url)->assertForbidden();
-        $this->actingAs($admin)->getJson($url)->assertOk()
+        $this->flushSession()->actingAs($admin)->getJson($url)->assertOk()
             ->assertJsonPath('description', '补充说明')->assertJsonPath('content', '被举报内容');
         $this->postJson($url.'/handle', ['status' => 1, 'hide' => true, 'reason' => '审核后隐藏'])->assertOk();
         $this->postJson($url.'/handle', ['status' => 2])->assertConflict();
+        $this->getJson('/admin/api/reports?status=processed&q='.urlencode($post->title))->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.handled_by', $admin->username);
         $this->getJson($url)->assertOk()->assertJsonPath('resolution_note', '审核后隐藏');
         $this->assertSame(Comment::STATUS_PENDING, $comment->fresh()->status);
         $this->assertDatabaseHas('reports', ['id' => $report->id, 'status' => 1, 'handled_by' => $admin->id]);
+        $this->assertSame(['content' => '你提交的举报已处理'], $student->notifications()->sole()->data);
     }
 }

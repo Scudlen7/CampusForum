@@ -1,9 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\EnsureNotBanned;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -14,12 +17,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'not.banned' => \App\Http\Middleware\EnsureNotBanned::class,
-            'admin' => \App\Http\Middleware\EnsureAdmin::class,
+            'not.banned' => EnsureNotBanned::class,
+            'admin' => EnsureAdmin::class,
         ]);
 
         $middleware->appendToGroup('web', [
-            \App\Http\Middleware\EnsureNotBanned::class,
+            AuthenticateSession::class,
+            EnsureNotBanned::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -8,6 +8,8 @@ createPageApp(AdminGridPage, {
     apiUrl: '/admin/api/users',
     activeAdminMenu: 'users',
     gridHeader: '用户管理',
+    paginated: true,
+    searchLabel: '用户名',
     columns: [
         { id: 'username', header: [{ text: '用户名' }], width: 120 },
         { id: 'email', header: [{ text: '邮箱' }], gravity: 1 },
@@ -19,18 +21,22 @@ createPageApp(AdminGridPage, {
         {
             id: 'ban',
             label: '封禁',
-            handler: (row, reload) => apiFetch(`/admin/api/users/${row.id}/ban`, { method: 'POST', body: '{}' }).then(() => {
+            handler: async (row, reload) => {
+                if (!window.confirm(`确定封禁用户「${row.username}」？`)) return;
+                await apiFetch(`/admin/api/users/${row.id}/ban`, { method: 'POST', body: '{}' });
                 showSuccess('用户已封禁');
-                reload();
-            }),
+                await reload();
+            },
         },
         {
             id: 'unban',
             label: '解封',
-            handler: (row, reload) => apiFetch(`/admin/api/users/${row.id}/unban`, { method: 'POST', body: '{}' }).then(() => {
+            handler: async (row, reload) => {
+                if (!window.confirm(`确定解封用户「${row.username}」？`)) return;
+                await apiFetch(`/admin/api/users/${row.id}/unban`, { method: 'POST', body: '{}' });
                 showSuccess('用户已解封');
-                reload();
-            }),
+                await reload();
+            },
         },
     ],
 });

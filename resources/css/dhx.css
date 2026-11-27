@@ -28,29 +28,10 @@ body {
 
 .app-shell,
 .home-page,
-.forum-page,
-.notifications-page,
 .user-profile-page,
-.user-settings-page,
-.user-certification-page,
-.post-editor-page {
+.user-settings-page {
     height: 100%;
     min-height: 0;
-}
-
-.post-show-page {
-    height: 100%;
-    min-height: 0;
-}
-
-.post-show-scroll {
-    overflow-y: auto !important;
-    overflow-x: hidden;
-}
-
-.post-show-inner {
-    height: auto !important;
-    min-height: min-content;
 }
 
 .admin-page,
@@ -67,8 +48,154 @@ body {
     padding: 4px 8px;
 }
 
-.app-shell-toolbar .dhx_navbar-title {
-    min-width: 180px;
+.forum-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    color: #202124;
+    background: #fff;
+}
+
+.forum-shell-header,
+.forum-shell-nav,
+.forum-shell-secondary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.forum-shell-header {
+    padding: 0.4rem 0.8rem;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.forum-shell-nav {
+    flex: 1;
+}
+
+.forum-shell-secondary,
+.forum-menu-toggle {
+    margin-left: auto;
+}
+
+.auth-native {
+    box-sizing: border-box;
+    max-width: 30rem;
+    margin: 2rem auto;
+    padding: 1.25rem;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+}
+
+.auth-native form,
+.auth-native label {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.auth-native form {
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.forum-brand,
+.forum-shell-nav a,
+.forum-shell-nav button,
+.forum-ui button,
+.forum-ui input,
+.forum-ui select,
+.forum-ui textarea {
+    padding: 0.45rem 0.6rem;
+    font: inherit;
+}
+
+.forum-brand {
+    color: inherit;
+    font-weight: 700;
+}
+
+.forum-shell-nav [aria-current="page"],
+.forum-ui [aria-current="page"] {
+    font-weight: 700;
+    background: #e8f3fa;
+}
+
+.forum-shell a {
+    color: #00659c;
+}
+
+.forum-shell :focus-visible,
+.forum-ui :focus-visible {
+    outline: 2px solid #00659c;
+    outline-offset: 2px;
+}
+
+.forum-shell-nav button,
+.forum-ui button,
+.forum-ui input,
+.forum-ui select,
+.forum-ui textarea {
+    max-width: 100%;
+    box-sizing: border-box;
+    color: inherit;
+    background: #fff;
+    border: 1px solid #777;
+    border-radius: 4px;
+}
+
+.forum-ui button:disabled {
+    opacity: 0.6;
+}
+
+.forum-shell .forum-primary,
+.forum-ui .forum-primary {
+    color: #fff;
+    background: #00659c;
+    border-color: #00659c;
+    border-radius: 4px;
+    padding: 0.45rem 0.7rem;
+}
+
+.forum-shell-content {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+}
+
+.forum-widget-root {
+    height: 100%;
+    min-width: 0;
+}
+
+.forum-menu-toggle {
+    display: none;
+}
+
+@media (max-width: 850px) {
+    .forum-menu-toggle {
+        display: inline-block;
+    }
+
+    .forum-shell-secondary {
+        display: none;
+        flex-basis: 100%;
+    }
+
+    .forum-shell-secondary.is-open {
+        display: flex;
+    }
+}
+
+@media (max-width: 520px) {
+    .forum-shell-nav {
+        flex-basis: 100%;
+    }
+
+    .forum-menu-user {
+        display: none;
+    }
 }
 
 .dhx_message--success {
@@ -83,15 +210,6 @@ body {
     color: #c62828;
 }
 
-.post-show-body {
-    padding: 24px;
-}
-
-.post-show-title {
-    margin: 0 0 8px;
-    font-size: 22px;
-}
-
 .post-show-meta,
 .post-show-stats {
     color: #666;
@@ -100,26 +218,11 @@ body {
 }
 
 .post-show-meta a {
-    color: #0288d1;
-    text-decoration: none;
-}
-
-.post-category-link {
-    font-weight: 600;
-}
-
-.post-show-tags {
-    margin: 12px 0 16px;
-}
-
-.post-tag {
-    display: inline-block;
-    margin-right: 8px;
-    color: #0288d1;
+    color: #00659c;
 }
 
 .post-certified {
-    color: #43a047;
+    color: #2e7d32;
     font-size: 13px;
 }
 
@@ -166,36 +269,9 @@ body {
     border-radius: 3px;
 }
 
-.post-comment-list .comment-item,
-.post-comment-list .comment-reply {
-    padding: 8px 12px;
-}
-
-.post-comment-list.dhx_list {
-    height: auto !important;
-    min-height: 120px;
-}
-
-.post-comment-list .comment-reply {
-    padding-left: 28px;
-}
-
-.post-comment-list .comment-time {
-    color: #999;
-    font-size: 12px;
-    margin-left: 8px;
-}
-
-.post-comment-list .comment-text {
-    margin-top: 4px;
-    line-height: 1.6;
-}
-
 .post-vditor-root {
-    height: 100%;
     min-height: 420px;
     box-sizing: border-box;
-    padding: 8px;
 }
 
 .post-vditor-root .vditor {

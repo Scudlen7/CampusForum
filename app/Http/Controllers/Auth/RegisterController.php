@@ -32,9 +32,9 @@ class RegisterController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string', 'min:3', 'max:32', 'alpha_dash', Rule::unique('users', 'username')],
             'email' => ['required', 'email', 'max:128', Rule::unique('users', 'email')],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:8', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'nickname' => ['nullable', 'string', 'max:32'],
-        ]);
+        ], ['password.regex' => '密码最多 72 字节，且不能包含空字符。']);
 
         $user = User::create([
             'username' => $data['username'],

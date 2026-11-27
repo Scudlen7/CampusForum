@@ -18,7 +18,7 @@ onMounted(() => {
     page = mountAuthPage(root.value, {
         title: '登录 - 华东师范大学校园论坛',
         errorMessage: formatErrors(props.errors),
-        windowHeight: 450,
+        windowHeight: 500,
         formRows: [
             {
                 type: 'input',
@@ -56,6 +56,7 @@ onMounted(() => {
             },
         ],
         footerLinks: [
+            { name: 'forgotPassword', text: '忘记密码？', href: '/forgot-password' },
             { name: 'gotoRegister', text: '还没有账号？立即注册', href: '/register' },
             { name: 'gotoHome', text: '返回首页', href: '/' },
         ],

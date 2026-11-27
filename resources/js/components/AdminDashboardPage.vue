@@ -62,8 +62,8 @@ function initContent(contentCell) {
                 <div><strong>活跃用户（7天）</strong>：${s.active_users ?? 0}</div>
                 <div><strong>帖子数</strong>：${s.posts ?? 0}</div>
                 <div><strong>评论数</strong>：${s.comments ?? 0}</div>
-                <div><strong>待处理举报</strong>：${s.pending_reports ?? 0}</div>
-                <div><strong>待审核认证</strong>：${s.pending_certs ?? 0}</div>
+                <a href="/admin/reports?status=pending">待处理举报（${s.pending_reports ?? 0}）</a>
+                <a href="/admin/certifications?status=pending">待审核认证（${s.pending_certs ?? 0}）</a>
             </div>
         `,
     );

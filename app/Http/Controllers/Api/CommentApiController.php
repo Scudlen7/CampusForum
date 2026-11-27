@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\Post;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class CommentApiController extends Controller
@@ -63,38 +64,32 @@ class CommentApiController extends Controller
             }
         }
 
-        $comment = Comment::create([
-            'post_id' => $post->id,
-            'user_id' => $request->user()->id,
-            'parent_id' => $data['parent_id'] ?? null,
-            'reply_to_id' => $data['reply_to_id'] ?? null,
-            'content' => $data['content'],
-            'status' => Comment::STATUS_NORMAL,
-        ]);
+        $comment = DB::transaction(function () use ($request, $post, $data, $replyTarget) {
+            $comment = Comment::create([
+                'post_id' => $post->id,
+                'user_id' => $request->user()->id,
+                'parent_id' => $data['parent_id'] ?? null,
+                'reply_to_id' => $data['reply_to_id'] ?? null,
+                'content' => $data['content'],
+                'status' => Comment::STATUS_NORMAL,
+            ]);
 
-        $type = $comment->parent_id
-            ? Notification::TYPE_REPLY
-            : Notification::TYPE_COMMENT;
+            $type = $comment->parent_id ? Notification::TYPE_REPLY : Notification::TYPE_COMMENT;
+            $actor = $request->user()->id;
+            $notice = ['post_title' => $post->title, 'comment_id' => $comment->id];
 
-        $this->notifications->notify(
-            $post->user_id,
-            $type,
-            $request->user()->id,
-            Post::class,
-            $post->id,
-            ['post_title' => $post->title, 'comment_id' => $comment->id]
-        );
+            $this->notifications->notify($post->user_id, $type, $actor, Post::class, $post->id, $notice);
+            if ($replyTarget && $replyTarget->user_id !== $post->user_id) {
+                $this->notifications->notify($replyTarget->user_id, Notification::TYPE_REPLY, $actor, Comment::class, $comment->id, $notice);
+            }
 
-        if ($replyTarget && $replyTarget->user_id !== $post->user_id) {
-            $this->notifications->notify(
-                $replyTarget->user_id,
-                Notification::TYPE_REPLY,
-                $request->user()->id,
-                Comment::class,
-                $comment->id,
-                ['post_title' => $post->title]
-            );
-        }
+            $alreadyNotified = array_filter([$post->user_id, $replyTarget?->user_id, $actor]);
+            foreach ($post->followers()->whereNotIn('users.id', $alreadyNotified)->pluck('users.id') as $follower) {
+                $this->notifications->notify($follower, $type, $actor, Post::class, $post->id, $notice);
+            }
+
+            return $comment;
+        });
 
         return response()->json(['data' => $this->transform($comment->load('user')->setRelation('replyTo', $replyTarget))], 201);
     }

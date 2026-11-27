@@ -8,11 +8,9 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call([
-            CategorySeeder::class,
-            BannerSeeder::class,
-            AdminUserSeeder::class,
-            DemoDataSeeder::class,
-        ]);
+        $this->call([CategorySeeder::class, BannerSeeder::class]);
+        if (app()->environment('local', 'testing')) {
+            $this->call([AdminUserSeeder::class, DemoDataSeeder::class]);
+        }
     }
 }

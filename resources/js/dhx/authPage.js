@@ -20,7 +20,7 @@ export function mountAuthPage(rootEl, options) {
 
     const win = new Window({
         title,
-        width: 480,
+        width: Math.min(480, window.innerWidth - 24),
         height: windowHeight,
         modal: false,
         closable: false,
@@ -74,7 +74,10 @@ export function mountAuthPage(rootEl, options) {
         }
     });
 
-    const resizeHandler = () => centerWindow(win);
+    const resizeHandler = () => {
+        win.setSize(Math.min(480, window.innerWidth - 24), windowHeight);
+        centerWindow(win);
+    };
     window.addEventListener('resize', resizeHandler);
 
     return {
@@ -93,7 +96,7 @@ export function mountAuthPage(rootEl, options) {
 function centerWindow(win) {
     const size = win.getSize();
     win.setPosition(
-        Math.max(16, Math.round((window.innerWidth - size.width) / 2)),
+        Math.max(0, Math.round((window.innerWidth - size.width) / 2)),
         Math.max(16, Math.round((window.innerHeight - size.height) / 2)),
     );
 }

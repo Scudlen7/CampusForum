@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Post;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PostController extends Controller
@@ -38,7 +39,10 @@ class PostController extends Controller
             $request->session()->put($sessionKey, true);
         }
 
-        $post->load(['user', 'category', 'tags']);
+        $post->load(['user', 'category', 'tags', 'acceptedAnswer']);
+        $subscriptions = $request->user()
+            ? DB::table('post_subscriptions')->where('post_id', $post->id)->where('user_id', $request->user()->id)->pluck('kind')
+            : collect();
 
         return view('forum.show', [
             'pageScript' => 'post-show',
@@ -61,7 +65,22 @@ class PostController extends Controller
                     'created_at' => $post->created_at->toDateTimeString(),
                     'tags' => $post->tags->pluck('name'),
                     'is_owner' => $request->user()?->id === $post->user_id,
+                    'accepted_comment_id' => $post->category->slug === 'tech-help' ? $post->acceptedAnswer?->id : null,
+                    'bookmarked' => $subscriptions->contains('bookmark'),
+                    'following' => $subscriptions->contains('follow'),
                 ],
+            ]),
+        ]);
+    }
+
+    public function bookmarks(Request $request)
+    {
+        return view('forum.index', [
+            'pageScript' => 'forum-index',
+            'pageProps' => $this->pageProps($request, [
+                'pageTitle' => '我的收藏',
+                'categoryName' => '我的收藏',
+                'personalBookmarks' => true,
             ]),
         ]);
     }
@@ -74,6 +93,7 @@ class PostController extends Controller
                 'pageTitle' => '发帖 - 华东师范大学校园论坛',
                 'activeMenu' => 'forum',
                 'mode' => 'create',
+                'submissionKey' => (string) Str::uuid(),
             ]),
         ]);
     }

@@ -21,7 +21,9 @@ class UserAdminController extends Controller
 
     public function apiIndex(Request $request)
     {
-        $users = User::query()->orderByDesc('created_at')->paginate(20);
+        $query = User::query();
+        $this->filterAdminList($request, $query, fn ($items, $pattern) => $items->whereRaw("username LIKE ? ESCAPE '!'", [$pattern]));
+        $users = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20);
 
         return response()->json([
             'data' => $users->getCollection()->map(fn (User $u) => [
@@ -35,6 +37,7 @@ class UserAdminController extends Controller
                 'created_at' => $u->created_at?->toDateTimeString(),
             ]),
             'total' => $users->total(),
+            'last_page' => $users->lastPage(),
         ]);
     }
 

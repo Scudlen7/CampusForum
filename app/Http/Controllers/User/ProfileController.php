@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\StudentCertification;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ProfileController extends Controller
 {
@@ -93,7 +95,7 @@ class ProfileController extends Controller
     public function submitCertification(Request $request)
     {
         $user = $request->user();
-        $existing = StudentCertification::where('user_id', $user->id)->first();
+        $existing = $user->certification;
 
         if ($existing?->status === StudentCertification::STATUS_APPROVED) {
             return response()->json(['message' => '您已通过学生认证，无需重复提交'], 422);
@@ -119,23 +121,42 @@ class ProfileController extends Controller
             return response()->json(['message' => '请上传有效的学生证图片'], 422);
         }
 
-        if ($existing?->image_path) {
-            Storage::disk('local')->delete($existing->image_path);
+        $path = null;
+        try {
+            $previousPath = DB::transaction(function () use ($user, $file, $data, &$path) {
+                // Lock the account even when this is its first application.
+                User::lockForUpdate()->findOrFail($user->id);
+                $existing = $user->certification()->lockForUpdate()->first();
+                abort_if($existing?->status === StudentCertification::STATUS_APPROVED, 422, '您已通过学生认证，无需重复提交');
+                abort_if($existing?->status === StudentCertification::STATUS_PENDING, 422, '认证申请审核中，请耐心等待');
+
+                $path = $this->storeUploadedFile($file, 'certs/'.$user->id, 'local');
+                $application = $existing ?? new StudentCertification;
+                $application->fill([
+                    'student_no' => $data['student_no'],
+                    'image_path' => $path,
+                    'status' => StudentCertification::STATUS_PENDING,
+                    'reject_reason' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                    'revision' => $existing ? $existing->revision + 1 : 0,
+                ]);
+                $previousPath = $existing ? $application->getOriginal('image_path') : null;
+                $application->created_at = now();
+                $user->certification()->save($application);
+
+                return $previousPath;
+            });
+        } catch (Throwable $error) {
+            if ($path) {
+                Storage::disk('local')->delete($path);
+            }
+            throw $error;
         }
 
-        $path = $this->storeUploadedFile($file, 'certs/'.$user->id, 'local');
-
-        StudentCertification::updateOrCreate(
-            ['user_id' => $user->id],
-            [
-                'student_no' => $data['student_no'],
-                'image_path' => $path,
-                'status' => StudentCertification::STATUS_PENDING,
-                'reject_reason' => null,
-                'reviewed_by' => null,
-                'reviewed_at' => null,
-            ]
-        );
+        if ($previousPath) {
+            Storage::disk('local')->delete($previousPath);
+        }
 
         return response()->json(['message' => '认证申请已提交']);
     }

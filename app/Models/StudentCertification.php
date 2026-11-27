@@ -21,6 +21,7 @@ class StudentCertification extends Model
         'reject_reason',
         'reviewed_by',
         'reviewed_at',
+        'revision',
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class StudentCertification extends Model
         return [
             'status' => 'integer',
             'reviewed_at' => 'datetime',
+            'revision' => 'integer',
         ];
     }
 

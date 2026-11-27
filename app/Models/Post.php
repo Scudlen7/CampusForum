@@ -42,6 +42,7 @@ class Post extends Model
         'category_id',
         'type',
         'title',
+        'submission_key',
         'content',
         'cover_image',
         'is_pinned',
@@ -85,6 +86,16 @@ class Post extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(Comment::class);
+    }
+
+    public function acceptedAnswer(): BelongsTo
+    {
+        return $this->belongsTo(Comment::class, 'accepted_comment_id')->visibleOnForum();
+    }
+
+    public function followers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'post_subscriptions')->wherePivot('kind', 'follow');
     }
 
     public function likes(): MorphMany

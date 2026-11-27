@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Notification;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -41,14 +44,35 @@ abstract class Controller
 
     protected function storeUploadedFile(UploadedFile $file, string $directory, string $disk = 'local'): string
     {
-        $extension = $file->getClientOriginalExtension()
-            ?: $file->guessExtension()
-            ?: 'bin';
+        $extension = $file->guessExtension() ?: 'bin';
         $filename = Str::uuid().'.'.strtolower($extension);
         $path = trim($directory, '/').'/'.$filename;
 
-        Storage::disk($disk)->put($path, $file->get());
+        abort_unless(Storage::disk($disk)->put($path, $file->get()), 503, '暂时无法保存图片，请稍后重试');
 
         return $path;
+    }
+
+    protected function filterAdminList(Request $request, Builder $query, Closure $search, bool $queue = false): void
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:128'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
+            ...($queue ? ['status' => ['nullable', 'in:pending,processed']] : []),
+        ]);
+
+        if (isset($filters['q'])) {
+            $search($query, '%'.strtr($filters['q'], ['!' => '!!', '%' => '!%', '_' => '!_']).'%');
+        }
+        if (isset($filters['from'])) {
+            $query->where('created_at', '>=', $filters['from']);
+        }
+        if (isset($filters['to'])) {
+            $query->where('created_at', '<', Carbon::parse($filters['to'])->addDay()->toDateString());
+        }
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status'] === 'pending' ? '=' : '!=', 0);
+        }
     }
 }

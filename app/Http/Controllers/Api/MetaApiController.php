@@ -19,9 +19,13 @@ class MetaApiController extends Controller
 
     public function tags(Request $request)
     {
-        $query = Tag::query()->orderByDesc('post_count');
+        $filters = $request->validate(['q' => ['nullable', 'string', 'max:32']]);
+        $query = Tag::query()->whereHas('posts', fn ($posts) => $posts->visible())->orderByDesc('post_count')->orderBy('name');
 
-        if ($request->boolean('hot')) {
+        if (isset($filters['q'])) {
+            $pattern = '%'.strtr($filters['q'], ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->whereRaw("name LIKE ? ESCAPE '!'", [$pattern])->limit(10);
+        } elseif ($request->boolean('hot')) {
             $query->limit(10);
         }
 
