@@ -1,7 +1,8 @@
-import { createPageApp } from '../dhx/mount';
+import { createPageApp } from '../ui/mount';
 import AdminGridPage from '../components/AdminGridPage.vue';
-import { apiFetch } from '../dhx/api';
-import { promptInput, showSuccess } from '../dhx/message';
+import { apiFetch } from '../ui/api';
+import { showSuccess } from '../ui/message';
+import { confirmAction, promptInput } from '../ui/adminDialogs';
 
 createPageApp(AdminGridPage, {
     ...(window.__PAGE_PROPS__ || {}),
@@ -12,12 +13,12 @@ createPageApp(AdminGridPage, {
     queue: true,
     searchLabel: '用户名',
     columns: [
-        { id: 'username', header: [{ text: '用户' }], width: 120 },
-        { id: 'student_no', header: [{ text: '学号' }], width: 120 },
-        { id: 'status', header: [{ text: '状态' }], width: 90, template: (value) => ['待审核', '已通过', '已拒绝'][value] },
-        { id: 'created_at', header: [{ text: '提交时间' }], width: 160 },
-        { id: 'reviewed_by', header: [{ text: '审核人' }], width: 110 },
-        { id: 'reviewed_at', header: [{ text: '审核时间' }], width: 160 },
+        { key: 'username', label: '用户', width: 120 },
+        { key: 'student_no', label: '学号', width: 120 },
+        { key: 'status', label: '状态', width: 90, format: (value) => ['待审核', '已通过', '已拒绝'][value] },
+        { key: 'created_at', label: '提交时间', width: 160 },
+        { key: 'reviewed_by', label: '审核人', detail: true },
+        { key: 'reviewed_at', label: '审核时间', detail: true },
     ],
     actions: [
         {
@@ -30,7 +31,7 @@ createPageApp(AdminGridPage, {
             label: '通过',
             pendingOnly: true,
             handler: async (row, reload) => {
-                if (!window.confirm(`确认通过 ${row.username} 的学号认证（申请 #${row.id}）？`)) return;
+                if (!await confirmAction(`确认通过 ${row.username} 的学号认证（申请 #${row.id}）？`)) return;
                 await apiFetch(`/admin/api/certifications/${row.id}/approve`, {
                     method: 'POST',
                     body: JSON.stringify({ revision: row.revision }),

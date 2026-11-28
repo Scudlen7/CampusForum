@@ -1,7 +1,8 @@
-import { createPageApp } from '../dhx/mount';
+import { createPageApp } from '../ui/mount';
 import AdminGridPage from '../components/AdminGridPage.vue';
-import { apiFetch } from '../dhx/api';
-import { promptInput, showSuccess } from '../dhx/message';
+import { apiFetch } from '../ui/api';
+import { showSuccess } from '../ui/message';
+import { confirmAction, promptInput } from '../ui/adminDialogs';
 
 createPageApp(AdminGridPage, {
     ...(window.__PAGE_PROPS__ || {}),
@@ -11,14 +12,14 @@ createPageApp(AdminGridPage, {
     paginated: true,
     searchLabel: '帖子标题',
     columns: [
-        { id: 'title', header: [{ text: '标题' }], gravity: 2 },
-        { id: 'author', header: [{ text: '作者' }], width: 120 },
-        { id: 'is_hidden', header: [{ text: '隐藏' }], width: 70 },
-        { id: 'is_pinned', header: [{ text: '置顶' }], width: 70 },
-        { id: 'created_at', header: [{ text: '时间' }], width: 160 },
-        { id: 'moderated_by', header: [{ text: '处置人' }], width: 100 },
-        { id: 'moderated_at', header: [{ text: '处置时间' }], width: 160 },
-        { id: 'moderation_reason', header: [{ text: '处置理由' }], minWidth: 120 },
+        { key: 'title', label: '标题', minWidth: 180 },
+        { key: 'author', label: '作者', width: 120 },
+        { key: 'is_hidden', label: '隐藏', width: 70 },
+        { key: 'is_pinned', label: '置顶', width: 70 },
+        { key: 'created_at', label: '时间', width: 160 },
+        { key: 'moderated_by', label: '处置人', detail: true },
+        { key: 'moderated_at', label: '处置时间', detail: true },
+        { key: 'moderation_reason', label: '处置理由', detail: true },
     ],
     actions: [
         {
@@ -26,7 +27,7 @@ createPageApp(AdminGridPage, {
             label: (row) => row?.is_hidden ? '恢复帖子' : '隐藏帖子',
             handler: async (row, reload) => {
                 const action = row.is_hidden ? '恢复' : '隐藏';
-                if (!window.confirm(`确定${action}帖子「${row.title}」？`)) return;
+                if (!await confirmAction(`确定${action}帖子「${row.title}」？`)) return;
                 const reason = await promptInput({ title: action + '帖子 #' + row.id, label: '处置理由（最多 255 字）' });
                 if (!reason) return;
                 await apiFetch(`/admin/api/posts/${row.id}/toggle-hidden`, {
@@ -48,7 +49,7 @@ createPageApp(AdminGridPage, {
             id: 'delete',
             label: '删除帖子',
             handler: async (row, reload) => {
-                const confirmed = window.confirm(`确定要永久删除帖子「${row.title}」吗？`);
+                const confirmed = await confirmAction(`确定要永久删除帖子「${row.title}」吗？`);
 
                 if (!confirmed) {
                     return;

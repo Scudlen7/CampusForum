@@ -11,7 +11,7 @@ CampusForum 是一个面向校园交流的论坛项目，支持分类浏览、�
 
 ## 技术栈
 
-后端使用 PHP 8.3+、Laravel 13 和 Blade，前端使用 Vue 3、DHTMLX Suite、Vditor、Tailwind CSS 和 Vite。示例环境默认使用 MySQL，自动化测试使用内存 SQLite。
+后端使用 PHP 8.3+、Laravel 13 和 Blade，前端使用 Vue 3、Element Plus、Phosphor 图标、Vditor 和 Vite。示例环境默认使用 MySQL，自动化测试使用内存 SQLite。
 
 ## 本地启动
 

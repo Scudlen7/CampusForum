@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $pageProps['pageTitle'] ?? '华东师范大学校园论坛' }}</title>
-    @vite(['resources/css/dhx.css', 'resources/js/pages/' . ($pageScript ?? 'home') . '.js'])
+    @vite(['resources/css/forum.css', 'resources/js/pages/' . ($pageScript ?? 'home') . '.js'])
     @stack('head')
 </head>
 <body>

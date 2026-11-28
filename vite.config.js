@@ -29,7 +29,7 @@ export default defineConfig({
         vue(),
         laravel({
             input: [
-                'resources/css/dhx.css',
+                'resources/css/forum.css',
                 ...pages.map((page) => `resources/js/pages/${page}.js`),
             ],
             refresh: true,

@@ -1,127 +1,91 @@
 <template>
-    <AppShell
-        :page-title="pageTitle"
-        :active-menu="activeMenu || 'home'"
-        :user="user"
-        :is-admin="isAdmin"
-        :unread-count="unreadCount"
-        @ready="initContent"
-    />
+    <AppShell :page-title="pageTitle" :user="user" :is-admin="isAdmin" :unread-count="unreadCount">
+        <div class="community-page">
+            <section class="community-hero home-hero">
+                <div>
+                    <h1>华东师范大学校园论坛</h1>
+                    <p>交流学习心得，分享校园见闻，给遇到的问题找个答案。</p>
+                    <div class="inline-actions">
+                        <a href="/forum" class="forum-primary">浏览讨论 <PhArrowRight :size="18" aria-hidden="true" /></a>
+                        <a href="/forum/tech-help?solution=unsolved" class="forum-secondary">查看待解决问题</a>
+                    </div>
+                </div>
+                <PhChatsCircle class="hero-illustration" aria-hidden="true" :size="160" weight="thin" />
+            </section>
+            <div class="home-layout">
+                <div class="page-stack">
+                    <TopicList heading="置顶帖子" :items="pinned" empty-text="暂无置顶帖子" />
+                    <TopicList heading="热门帖子" :items="hot" empty-text="暂无热门帖子" />
+                </div>
+                <aside class="page-stack">
+                    <section class="surface-panel home-aside">
+                        <h2><PhMegaphone :size="20" aria-hidden="true" />校园公告</h2>
+                        <p v-if="banners.error" role="alert">公告加载失败，请刷新重试。</p>
+                        <p v-else-if="!banners.data" role="status">正在加载公告…</p>
+                        <p v-else-if="!banners.data.length" class="muted">暂无公告</p>
+                        <article v-for="banner in banners.data" :key="banner.id">
+                            <h3>{{ banner.title }}</h3>
+                            <p v-if="banner.content">{{ banner.content }}</p>
+                            <a v-if="safeLink(banner.link)" :href="safeLink(banner.link)">查看公告</a>
+                        </article>
+                    </section>
+                    <section class="surface-panel home-aside">
+                        <h2><PhHash :size="20" aria-hidden="true" />热门话题</h2>
+                        <p v-if="tags.error" role="alert">话题加载失败，请刷新重试。</p>
+                        <p v-else-if="!tags.data" role="status">正在加载话题…</p>
+                        <p v-else-if="!tags.data.length" class="muted">暂无热门话题</p>
+                        <div class="inline-actions">
+                            <a v-for="tag in tags.data" :key="tag.id" class="topic-chip" :href="'/forum?tag=' + encodeURIComponent(tag.name)">
+                                #{{ tag.name }} <span class="muted">{{ tag.post_count }}</span>
+                            </a>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+        </div>
+    </AppShell>
 </template>
 
 <script setup>
-import { onBeforeUnmount } from 'vue';
+import { onMounted, reactive } from 'vue';
+import { PhArrowRight, PhChatsCircle, PhHash, PhMegaphone } from '@phosphor-icons/vue';
 import AppShell from './AppShell.vue';
-import { attachGrid, attachHtml, attachLayout, bindGridOpenPost, postGridColumns } from '../dhx/cell';
-import { apiFetch, loadGridData } from '../dhx/api';
+import TopicList from './TopicList.vue';
+import { apiFetch } from '../ui/api';
 
-const props = defineProps({
-    pageTitle: { type: String, default: '华东师范大学校园论坛' },
-    activeMenu: { type: String, default: 'home' },
-    user: { type: Object, default: null },
-    isAdmin: { type: Boolean, default: false },
-    unreadCount: { type: Number, default: 0 },
+defineProps({
+    pageTitle: String,
+    user: Object,
+    isAdmin: Boolean,
+    unreadCount: Number,
 });
+const pinned = reactive({ data: null, error: false });
+const hot = reactive({ data: null, error: false });
+const banners = reactive({ data: null, error: false });
+const tags = reactive({ data: null, error: false });
 
-let innerLayout = null;
-let pinnedGrid = null;
-let hotGrid = null;
-
-function initContent(contentCell) {
-    innerLayout = attachLayout(contentCell, {
-        type: 'line',
-        css: 'dhx_widget--bordered home-page',
-        rows: [
-            { id: 'banners', height: 'content', header: '校园公告' },
-            { id: 'tags', height: 'content', header: '热门话题' },
-            {
-                id: 'posts',
-                gravity: 1,
-                cols: [
-                    { id: 'pinned', width: '50%', header: '置顶帖子', resizable: true },
-                    { id: 'hot', gravity: 1, header: '热门帖子' },
-                ],
-            },
-        ],
-    });
-
-    apiFetch('/api/meta/banners')
-        .then(({ data }) => {
-            const items = data || [];
-            if (!items.length) {
-                attachHtml(innerLayout.getCell('banners'), '<div style="padding:16px;color:#888;">暂无公告</div>');
-                return;
-            }
-
-            const html = items
-                .map(
-                    (banner) => `
-                        <div style="padding:12px 16px;border-bottom:1px solid #e0e0e0;">
-                            <strong>${escapeHtml(banner.title)}</strong>
-                            ${banner.content ? `<div style="color:#666;margin-top:6px;">${escapeHtml(banner.content)}</div>` : ''}
-                            ${banner.link ? `<div style="margin-top:6px;"><a href="${escapeHtml(banner.link)}">查看详情</a></div>` : ''}
-                        </div>
-                    `,
-                )
-                .join('');
-
-            attachHtml(innerLayout.getCell('banners'), html);
-        })
-        .catch(() => {
-            attachHtml(innerLayout.getCell('banners'), '<div style="padding:16px;color:#c0392b;">公告加载失败</div>');
-        });
-
-    apiFetch('/api/meta/tags?hot=1')
-        .then(({ data }) => {
-            const tags = (data || [])
-                .map((tag) => `<a href="/forum?tag=${encodeURIComponent(tag.name)}">#${escapeHtml(tag.name)} (${Number(tag.post_count)})</a>`)
-                .join(' · ');
-
-            attachHtml(
-                innerLayout.getCell('tags'),
-                `<div style="padding:16px;">${tags || '暂无热门话题'}</div>`,
-            );
-        })
-        .catch(() => {
-            attachHtml(innerLayout.getCell('tags'), '<div style="padding:16px;color:#c0392b;">话题加载失败</div>');
-        });
-
-    pinnedGrid = attachGrid(innerLayout.getCell('pinned'), {
-        css: 'dhx_widget--bordered',
-        headerRowHeight: 40,
-        rowHeight: 42,
-        autoWidth: true,
-        columns: postGridColumns,
-    });
-    loadGridData(pinnedGrid, '/api/posts?pinned=1').catch(() => {
-        pinnedGrid.data.parse([]);
-    });
-    bindGridOpenPost(pinnedGrid);
-
-    hotGrid = attachGrid(innerLayout.getCell('hot'), {
-        css: 'dhx_widget--bordered',
-        headerRowHeight: 40,
-        rowHeight: 42,
-        autoWidth: true,
-        columns: postGridColumns,
-    });
-    loadGridData(hotGrid, '/api/posts?hot=1').catch(() => {
-        hotGrid.data.parse([]);
-    });
-    bindGridOpenPost(hotGrid);
+function safeLink(value) {
+    if (!value) return '';
+    try {
+        const url = new URL(value, window.location.origin);
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch {
+        return '';
+    }
 }
 
-function escapeHtml(value) {
-    return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+async function load(target, path) {
+    try {
+        target.data = (await apiFetch(path)).data;
+    } catch {
+        target.error = true;
+    }
 }
 
-onBeforeUnmount(() => {
-    pinnedGrid?.destructor();
-    hotGrid?.destructor();
-    innerLayout?.destructor();
+onMounted(() => {
+    load(pinned, '/api/posts?pinned=1');
+    load(hot, '/api/posts?hot=1');
+    load(banners, '/api/meta/banners');
+    load(tags, '/api/meta/tags?hot=1');
 });
 </script>

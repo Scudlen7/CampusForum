@@ -1,18 +1,18 @@
 <template>
     <AppShell :page-title="pageTitle" active-menu="forum" :user="user" :is-admin="isAdmin" :unread-count="unreadCount">
-        <section class="forum-ui editor-panel">
+        <section class="community-page surface-panel forum-ui editor-panel">
             <h1>{{ mode === 'edit' ? '编辑帖子' : '发帖' }}</h1>
             <div v-if="draft" class="editor-draft" role="status">
                 找到此账号的本地草稿。
-                <button type="button" :disabled="!ready" @click="restoreDraft">恢复草稿</button>
-                <button type="button" @click="discardDraft">丢弃草稿</button>
+                <button type="button" class="forum-secondary" :disabled="!ready" @click="restoreDraft">恢复草稿</button>
+                <button type="button" class="forum-quiet" @click="discardDraft">丢弃草稿</button>
             </div>
             <p v-if="storageError" role="status">浏览器无法保存草稿，刷新前请保留正文。</p>
-            <form @submit.prevent="submit">
+            <form class="form-stack" @submit.prevent="submit">
                 <label>标题 <input v-model="title" maxlength="128" required @input="remember"></label>
                 <label>帖子分类
                     <select v-model="category" required @change="remember">
-                        <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.icon }} {{ item.name }}</option>
+                        <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
                     </select>
                 </label>
                 <label>话题标签（逗号分隔） <input v-model="tags" placeholder="例如 Laravel, Vue" @input="remember"></label>
@@ -30,8 +30,8 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import AppShell from './AppShell.vue';
-import { apiFetch, csrfToken } from '../dhx/api';
-import { destroyVditor, mountVditor } from '../dhx/vditor';
+import { apiFetch, csrfToken } from '../ui/api';
+import { destroyVditor, mountVditor } from '../ui/vditor';
 
 const props = defineProps({
     pageTitle: { type: String, default: '发帖' },
@@ -169,13 +169,11 @@ onBeforeUnmount(() => destroyVditor(vditor));
 </script>
 
 <style scoped>
-.editor-panel { max-width: 68rem; margin: 0 auto; padding: 1rem; }
-.editor-panel form { display: grid; gap: 0.85rem; }
-.editor-panel label { display: grid; gap: 0.35rem; max-width: 36rem; }
-.editor-panel h2 { font-size: 1.15rem; margin: 0; }
-.editor-panel form > button { justify-self: start; }
-.editor-draft { padding: 0.6rem; border: 1px solid #c5d6df; margin-bottom: 1rem; }
-.editor-draft button { margin-left: 0.4rem; }
-.editor-error { color: #a32121; }
+.editor-panel { max-width: 60rem; padding: clamp(16px, 4vw, 24px); }
+.editor-panel h1 { margin-bottom: 16px; }
+.editor-panel label { max-width: 36rem; }
+.editor-panel h2 { font-size: 1.125rem; }
+.editor-draft { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: var(--accent-subtle); border-radius: var(--radius); margin-bottom: 16px; }
+.editor-error { color: var(--danger); }
 .post-vditor-root { min-width: 0; }
 </style>

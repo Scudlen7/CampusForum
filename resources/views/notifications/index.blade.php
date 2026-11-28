@@ -1,1 +1,1 @@
-@include('layouts.dhx')
+@include('layouts.forum')

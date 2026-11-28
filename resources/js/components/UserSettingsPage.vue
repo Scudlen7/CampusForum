@@ -1,135 +1,49 @@
 <template>
-    <AppShell
-        :page-title="pageTitle"
-        active-menu="profile"
-        :user="user"
-        :is-admin="isAdmin"
-        :unread-count="unreadCount"
-        @ready="initContent"
-    />
+    <AppShell :page-title="pageTitle" active-menu="profile" :user="user" :is-admin="isAdmin" :unread-count="unreadCount">
+        <div class="community-page account-page page-stack">
+            <AccountNav active="settings" :username="profile.username" />
+            <section class="surface-panel settings-panel">
+                <h1>个人设置</h1>
+                <form class="form-stack" action="/user/settings" method="post">
+                    <input type="hidden" name="_token" :value="csrfToken()">
+                    <div class="form-pair">
+                        <label>用户名<ElInput :model-value="profile.username" readonly /></label>
+                        <label>邮箱<ElInput :model-value="profile.email" readonly /></label>
+                    </div>
+                    <label>昵称<ElInput v-model="details.nickname" name="nickname" maxlength="32" /></label>
+                    <label>个人简介<ElInput v-model="details.bio" name="bio" type="textarea" :rows="4" maxlength="1000" /></label>
+                    <div class="form-pair">
+                        <label>学院<ElInput v-model="details.college" name="college" maxlength="64" /></label>
+                        <label>专业<ElInput v-model="details.major" name="major" maxlength="64" /></label>
+                    </div>
+                    <label>年级<ElInput v-model="details.grade" name="grade" type="number" min="2000" max="2100" /></label>
+                    <button class="forum-primary" type="submit">保存资料</button>
+                </form>
+            </section>
+        </div>
+    </AppShell>
 </template>
 
 <script setup>
-import { onBeforeUnmount } from 'vue';
+import { reactive } from 'vue';
+import { ElInput } from 'element-plus/es/components/input/index.mjs';
+import 'element-plus/es/components/input/style/css';
 import AppShell from './AppShell.vue';
-import { attachForm, attachLayout, mountUserCenterNav, submitHiddenForm } from '../dhx/cell';
+import AccountNav from './AccountNav.vue';
+import { csrfToken } from '../ui/api';
 
 const props = defineProps({
-    pageTitle: { type: String, default: '个人设置' },
-    user: { type: Object, default: null },
-    isAdmin: { type: Boolean, default: false },
-    unreadCount: { type: Number, default: 0 },
+    pageTitle: String,
+    user: Object,
+    isAdmin: Boolean,
+    unreadCount: Number,
     profile: { type: Object, required: true },
 });
-
-let layout = null;
-let form = null;
-let nav = null;
-
-function initContent(contentCell) {
-    layout = attachLayout(contentCell, {
-        type: 'line',
-        css: 'dhx_widget--bordered user-settings-page',
-        rows: [
-            { id: 'nav', height: 'content' },
-            { id: 'form', gravity: 1, header: '编辑个人资料' },
-        ],
-    });
-
-    nav = mountUserCenterNav(layout.getCell('nav'), 'settings', props.profile.username);
-
-    form = attachForm(layout.getCell('form'), {
-        css: 'dhx_widget--bordered',
-        padding: 24,
-        rows: [
-            {
-                type: 'input',
-                name: 'username',
-                label: '用户名',
-                labelPosition: 'top',
-                value: props.profile.username,
-                readOnly: true,
-            },
-            {
-                type: 'input',
-                name: 'email',
-                label: '邮箱',
-                labelPosition: 'top',
-                value: props.profile.email,
-                readOnly: true,
-            },
-            {
-                type: 'input',
-                name: 'nickname',
-                label: '昵称',
-                labelPosition: 'top',
-                placeholder: '个人主页显示名称',
-                value: props.profile.nickname || '',
-            },
-            {
-                type: 'textarea',
-                name: 'bio',
-                label: '个人简介',
-                labelPosition: 'top',
-                placeholder: '介绍一下自己',
-                value: props.profile.bio || '',
-            },
-            {
-                type: 'input',
-                name: 'college',
-                label: '学院',
-                labelPosition: 'top',
-                value: props.profile.college || '',
-            },
-            {
-                type: 'input',
-                name: 'major',
-                label: '专业',
-                labelPosition: 'top',
-                value: props.profile.major || '',
-            },
-            {
-                type: 'input',
-                name: 'grade',
-                label: '年级',
-                labelPosition: 'top',
-                placeholder: '例如 2022',
-                value: props.profile.grade || '',
-            },
-            {
-                type: 'button',
-                name: 'submit',
-                text: '保存资料',
-                submit: true,
-                size: 'medium',
-                view: 'flat',
-                color: 'primary',
-                full: true,
-            },
-        ],
-    });
-
-    form.events.on('click', (name) => {
-        if (name !== 'submit') {
-            return;
-        }
-        if (!form.validate()) {
-            return;
-        }
-        const values = form.getValue();
-        submitHiddenForm('/user/settings', {
-            nickname: values.nickname,
-            bio: values.bio,
-            college: values.college,
-            major: values.major,
-            grade: values.grade,
-        });
-    });
-}
-
-onBeforeUnmount(() => {
-    form?.destructor();
-    nav?.destructor();
-    layout?.destructor();
+const details = reactive({
+    nickname: props.profile.nickname || '',
+    bio: props.profile.bio || '',
+    college: props.profile.college || '',
+    major: props.profile.major || '',
+    grade: String(props.profile.grade || ''),
 });
 </script>

@@ -1,2 +1,2 @@
 @php($pageScript = $pageScript ?? 'auth-register')
-@include('layouts.dhx')
+@include('layouts.forum')

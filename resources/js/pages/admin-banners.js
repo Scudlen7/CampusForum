@@ -1,8 +1,8 @@
-import { createPageApp } from '../dhx/mount';
+import { createPageApp } from '../ui/mount';
 import AdminGridPage from '../components/AdminGridPage.vue';
-import { apiFetch } from '../dhx/api';
-import { openEntityForm } from '../dhx/adminForm';
-import { showSuccess } from '../dhx/message';
+import { apiFetch } from '../ui/api';
+import { openEntityForm } from '../ui/adminDialogs';
+import { showSuccess } from '../ui/message';
 
 const bannerFields = [
     { type: 'input', name: 'title', label: '标题', labelPosition: 'top', required: true },
@@ -33,10 +33,10 @@ createPageApp(AdminGridPage, {
     activeAdminMenu: 'banners',
     gridHeader: 'Banner 公告',
     columns: [
-        { id: 'title', header: [{ text: '标题' }], gravity: 1 },
-        { id: 'type', header: [{ text: '类型' }], width: 80 },
-        { id: 'is_active', header: [{ text: '启用' }], width: 80 },
-        { id: 'sort_order', header: [{ text: '排序' }], width: 80 },
+        { key: 'title', label: '标题', minWidth: 144 },
+        { key: 'type', label: '类型', width: 80 },
+        { key: 'is_active', label: '启用', width: 80 },
+        { key: 'sort_order', label: '排序', width: 80 },
     ],
     headerActions: [
         {

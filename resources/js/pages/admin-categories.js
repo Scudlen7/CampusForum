@@ -1,8 +1,8 @@
-import { createPageApp } from '../dhx/mount';
+import { createPageApp } from '../ui/mount';
 import AdminGridPage from '../components/AdminGridPage.vue';
-import { apiFetch } from '../dhx/api';
-import { openEntityForm } from '../dhx/adminForm';
-import { showSuccess } from '../dhx/message';
+import { apiFetch } from '../ui/api';
+import { openEntityForm } from '../ui/adminDialogs';
+import { showSuccess } from '../ui/message';
 
 const categoryFields = [
     { type: 'input', name: 'name', label: '名称', labelPosition: 'top', required: true },
@@ -23,10 +23,10 @@ createPageApp(AdminGridPage, {
     activeAdminMenu: 'categories',
     gridHeader: '论坛分类',
     columns: [
-        { id: 'name', header: [{ text: '名称' }], width: 120 },
-        { id: 'slug', header: [{ text: 'Slug' }], width: 140 },
-        { id: 'sort_order', header: [{ text: '排序' }], width: 80 },
-        { id: 'is_active', header: [{ text: '启用' }], width: 80 },
+        { key: 'name', label: '名称', width: 120 },
+        { key: 'slug', label: 'Slug', width: 140 },
+        { key: 'sort_order', label: '排序', width: 80 },
+        { key: 'is_active', label: '启用', width: 80 },
     ],
     headerActions: [
         {

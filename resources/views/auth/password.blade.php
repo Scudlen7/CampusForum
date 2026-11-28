@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ isset($token) ? '设置新密码' : '找回密码' }} - 华东师范大学校园论坛</title>
-    @vite('resources/css/dhx.css')
+    @vite('resources/css/forum.css')
 </head>
 <body class="auth-page">
     <main class="forum-ui auth-native">

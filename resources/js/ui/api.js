@@ -1,4 +1,4 @@
-// 统一 API 请求（CSRF Token + JSON 解析 + 验证错误格式化）；Grid 数据加载
+// 统一 API 请求、CSRF 和验证错误格式化。
 export function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content || '';
 }
@@ -39,11 +39,4 @@ function formatValidationErrors(errors) {
     }
 
     return Object.values(errors).flat().join('；');
-}
-
-export function loadGridData(grid, url) {
-    return apiFetch(url).then((result) => {
-        grid.data.parse(result.data || []);
-        return result;
-    });
 }

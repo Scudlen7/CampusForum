@@ -1,4 +1,3 @@
-import { createPageApp } from '../dhx/mount';
-import AuthLoginPage from '../components/AuthLoginPage.vue';
-
-createPageApp(AuthLoginPage, window.__PAGE_PROPS__ || {});
+import { createPageApp } from '../ui/mount';
+import AuthPage from '../components/AuthPage.vue';
+createPageApp(AuthPage);
