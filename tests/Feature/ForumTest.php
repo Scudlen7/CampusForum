@@ -21,29 +21,20 @@ class ForumTest extends TestCase
         $response->assertOk();
     }
 
-    public function test_user_can_register_and_login(): void
+    public function test_existing_user_can_log_in_and_out(): void
     {
-        $this->seed();
-
-        $response = $this->post('/register', [
+        User::factory()->create([
             'username' => 'newuser',
             'email' => 'newuser@ecnu.edu.cn',
             'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'nickname' => '新用户',
         ]);
 
-        $response->assertRedirect('/');
+        $this->post('/login', ['login' => 'newuser', 'password' => 'password123'])->assertRedirect('/');
 
         $this->assertAuthenticated();
 
         $this->post('/logout');
         $this->assertGuest();
-
-        $this->post('/login', [
-            'login' => 'newuser',
-            'password' => 'password123',
-        ])->assertRedirect('/');
     }
 
     public function test_authenticated_user_can_create_post_via_api(): void

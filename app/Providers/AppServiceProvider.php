@@ -32,8 +32,17 @@ class AppServiceProvider extends ServiceProvider
             $this->limit(Limit::perMinute(5)->by(Str::lower((string) $request->string('login')).'|'.$request->ip())),
         ]);
         RateLimiter::for('register', fn (Request $request) => $this->limit(Limit::perHour(5)->by($request->ip())));
+        RateLimiter::for('registration-code', function (Request $request) {
+            $email = $request->input('email');
+            $address = is_string($email) ? Str::lower(trim($email)) : '';
+
+            return [
+                $this->limit(Limit::perMinute(6)->by('ip:'.$request->ip())),
+                $this->limit(Limit::perMinute(1)->by('email:'.hash('sha256', $address))),
+            ];
+        });
         RateLimiter::for('password', fn (Request $request) => $this->limit(Limit::perMinute(6)->by($request->ip())));
-        foreach (['post' => 10, 'comment' => 20, 'report' => 5, 'upload' => 15, 'certification' => 4] as $key => $count) {
+        foreach (['post' => 10, 'comment' => 20, 'report' => 5, 'upload' => 15, 'certification' => 4, 'password-change' => 5] as $key => $count) {
             RateLimiter::for($key, fn (Request $request) => $this->limit(Limit::perMinute($count)->by($request->user()->id)));
         }
     }

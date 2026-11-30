@@ -30,7 +30,8 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
     Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
     Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-    Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register');
+    Route::post('/register/email-code', [RegisterController::class, 'sendEmailCode'])->middleware('throttle:registration-code')->block(120);
+    Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register')->block(120);
     Route::get('/forgot-password', [PasswordController::class, 'requestForm'])->name('password.request');
     Route::post('/forgot-password', [PasswordController::class, 'sendLink'])->middleware('throttle:password')->name('password.email');
     Route::get('/reset-password/{token}', [PasswordController::class, 'resetForm'])->name('password.reset');
@@ -52,6 +53,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/user/settings', [ProfileController::class, 'settings'])->name('user.settings');
     Route::post('/user/settings', [ProfileController::class, 'updateSettings']);
+    Route::post('/user/settings/password', [PasswordController::class, 'update'])->middleware('throttle:password-change');
     Route::get('/user/certification', [ProfileController::class, 'certification'])->name('user.certification');
     Route::get('/user/bookmarks', [PostController::class, 'bookmarks'])->name('user.bookmarks');
     Route::post('/user/certification', [ProfileController::class, 'submitCertification'])->middleware('throttle:certification');

@@ -10,7 +10,16 @@
                     <input type="hidden" name="_token" :value="csrfToken()">
                     <template v-if="registration">
                         <label>用户名<ElInput v-model="account.username" name="username" autocomplete="username" minlength="3" maxlength="32" required /></label>
-                        <label>邮箱<ElInput v-model="account.email" name="email" type="email" autocomplete="email" maxlength="128" required /></label>
+                        <div class="email-code-row">
+                            <label>邮箱<ElInput v-model="account.email" name="email" type="email" autocomplete="email" maxlength="128" required /></label>
+                            <button class="forum-secondary" type="button" :disabled="sending || secondsLeft > 0 || !account.email.trim()" @click="sendCode">
+                                {{ sending ? '发送中…' : secondsLeft ? secondsLeft + ' 秒后重发' : '发送验证码' }}
+                            </button>
+                        </div>
+                        <p v-if="codeError" class="form-errors" role="alert">{{ codeError }}</p>
+                        <p v-else-if="codeMessage" class="muted" role="status">{{ codeMessage }}</p>
+                        <label>邮箱验证码<ElInput v-model="account.verification_code" name="verification_code" inputmode="numeric"
+                            autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="输入 6 位验证码" required /></label>
                     </template>
                     <label v-else>用户名或邮箱<ElInput v-model="account.login" name="login" autocomplete="username" required /></label>
                     <label>密码<ElInput v-model="account.password" name="password" type="password"
@@ -24,7 +33,7 @@
                         <label class="checkbox-label"><input type="checkbox" name="remember" :checked="!!old.remember"> 记住我</label>
                         <a href="/forgot-password">忘记密码？</a>
                     </div>
-                    <button class="forum-primary" type="submit">{{ registration ? '注册' : '登录' }}</button>
+                    <button class="forum-primary" type="submit" :disabled="sending">{{ registration ? '注册' : '登录' }}</button>
                 </form>
                 <p class="auth-footer">
                     {{ registration ? '已有账号？' : '还没有账号？' }}
@@ -36,11 +45,11 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue';
+import { onBeforeUnmount, reactive, ref } from 'vue';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import 'element-plus/es/components/input/style/css';
 import AppShell from './AppShell.vue';
-import { csrfToken } from '../ui/api';
+import { apiFetch, csrfToken } from '../ui/api';
 
 const props = defineProps({
     registration: Boolean,
@@ -51,9 +60,54 @@ const account = reactive({
     login: props.old.login || '',
     username: props.old.username || '',
     email: props.old.email || '',
+    verification_code: '',
     nickname: props.old.nickname || '',
     password: '',
     password_confirmation: '',
 });
 const messages = Object.values(props.errors).flat();
+const sending = ref(false);
+const codeMessage = ref('');
+const codeError = ref('');
+const secondsLeft = ref(0);
+let countdown;
+
+async function sendCode() {
+    const email = account.email.trim();
+    if (!email || sending.value || secondsLeft.value) return;
+
+    sending.value = true;
+    codeMessage.value = '';
+    codeError.value = '';
+    try {
+        const result = await apiFetch('/register/email-code', { method: 'POST', body: JSON.stringify({ email }) });
+        account.verification_code = '';
+        codeMessage.value = result.message;
+        secondsLeft.value = 60;
+        const resendAt = Date.now() + 60000;
+        countdown = setInterval(() => {
+            secondsLeft.value = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+            if (secondsLeft.value === 0) clearInterval(countdown);
+        }, 1000);
+    } catch (error) {
+        codeError.value = error.message;
+    } finally {
+        sending.value = false;
+    }
+}
+
+onBeforeUnmount(() => clearInterval(countdown));
 </script>
+
+<style scoped>
+.email-code-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: end;
+}
+
+.email-code-row button {
+    min-height: 42px;
+}
+</style>

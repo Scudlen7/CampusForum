@@ -20,17 +20,31 @@
                     <button class="forum-primary" type="submit">保存资料</button>
                 </form>
             </section>
+            <section class="surface-panel settings-panel" aria-labelledby="change-password-title">
+                <h2 id="change-password-title">修改密码</h2>
+                <form class="form-stack" @submit.prevent="updatePassword">
+                    <label>当前密码<ElInput v-model="password.current_password" name="current_password"
+                        type="password" autocomplete="current-password" required /></label>
+                    <label>新密码<ElInput v-model="password.password" name="password"
+                        type="password" autocomplete="new-password" minlength="8" required /></label>
+                    <label>确认新密码<ElInput v-model="password.password_confirmation" name="password_confirmation"
+                        type="password" autocomplete="new-password" minlength="8" required /></label>
+                    <p v-if="passwordError" class="form-errors" role="alert">{{ passwordError }}</p>
+                    <p v-if="passwordMessage" class="status-chip success" role="status">{{ passwordMessage }}</p>
+                    <button class="forum-primary" type="submit" :disabled="savingPassword">{{ savingPassword ? '保存中…' : '更新密码' }}</button>
+                </form>
+            </section>
         </div>
     </AppShell>
 </template>
 
 <script setup>
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import { ElInput } from 'element-plus/es/components/input/index.mjs';
 import 'element-plus/es/components/input/style/css';
 import AppShell from './AppShell.vue';
 import AccountNav from './AccountNav.vue';
-import { csrfToken } from '../ui/api';
+import { apiFetch, csrfToken } from '../ui/api';
 
 const props = defineProps({
     pageTitle: String,
@@ -46,4 +60,31 @@ const details = reactive({
     major: props.profile.major || '',
     grade: String(props.profile.grade || ''),
 });
+const password = reactive({ current_password: '', password: '', password_confirmation: '' });
+const savingPassword = ref(false);
+const passwordError = ref('');
+const passwordMessage = ref('');
+
+async function updatePassword() {
+    if (savingPassword.value) return;
+
+    savingPassword.value = true;
+    passwordError.value = '';
+    passwordMessage.value = '';
+    try {
+        const result = await apiFetch('/user/settings/password', { method: 'POST', body: JSON.stringify(password) });
+        Object.assign(password, { current_password: '', password: '', password_confirmation: '' });
+        passwordMessage.value = result.message;
+    } catch (error) {
+        passwordError.value = error.message;
+    } finally {
+        savingPassword.value = false;
+    }
+}
 </script>
+
+<style scoped>
+#change-password-title {
+    margin-bottom: 16px;
+}
+</style>
